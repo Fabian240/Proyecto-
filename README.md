@@ -6,24 +6,37 @@ suspender y eliminar usuarios, con vencimiento automático y estado del servidor
 > **Alcance:** por defecto solo lleva el registro en su base de datos. Si ejecutas
 > `setup-ssh.sh`, también crea, bloquea y borra cuentas SSH reales en el VPS.
 
-## App de Android (la forma más fácil)
+## Vigía, la app de Android (la forma más fácil)
 
 La app instala y administra el servidor sola, por SSH y sin Telegram:
 
 1. Crea un droplet con **Ubuntu 24.04** y contraseña de root.
-2. Abre la app, escribe la IP y la contraseña, y toca **Conectar** e **Instalar**.
+2. Abre la app, escribe la IP y la contraseña, y toca **Iniciar sesión** e **Instalar**.
 
 Guarda la contraseña cifrada en el teléfono y recuerda la identidad del servidor para
 detectar suplantaciones. En el servidor todo queda en `/opt/chomelo`.
 
+Qué muestra:
+
+- **Consumo y velocidad** de cada usuario, por día y en vivo. Mide el tráfico entre el
+  servidor e internet; no guarda qué páginas visita nadie.
+- **Alertas** por intentos en puertos de torrent, minería, correo o servicios internos, y
+  por cuentas compartidas. Se detectan por el puerto, así que son una pista, no una prueba.
+  Con la app cerrada, Android revisa cada 15 minutos como mínimo.
+- **Dominio propio** para dar a los clientes en lugar de la IP. No la oculta del todo: un
+  dominio siempre se puede traducir a su IP.
+- **PS4** en el mismo wifi: encendida o en reposo, y juego abierto. La consola no comparte
+  su temperatura.
+
 Para compilarla hace falta el SDK de Android (plataforma 34 y build-tools 35.0.0):
 
 ```bash
-KEYSTORE_PASSWORD=... android/build.sh RUTA_SDK clave.jks mi-servidor.apk
+KEYSTORE_PASSWORD=... android/build.sh RUTA_SDK clave.jks vigia.apk
 ```
 
 Usa la misma clave en cada versión: Android no deja actualizar una app firmada con otra.
 La pantalla está en `android/assets/index.html`, y las órdenes del servidor, en `panel.py`.
+`monitor.py` lleva el consumo y las alertas.
 
 El resto de este documento es para la instalación manual con el bot de Telegram.
 No mezcles las dos en el mismo servidor.
@@ -74,8 +87,8 @@ Las siguientes veces basta con `./update.sh`.
 
 ## Cuentas SSH reales (opcional)
 
-Para apps que se conectan por SSH, como HTTP Injector. Requiere Ubuntu 20.04+ o
-Debian 11+, con el bot ya funcionando:
+Para apps que se conectan por SSH, como HTTP Injector. Requiere Ubuntu 22.04+ o
+Debian 12+, con el bot ya funcionando:
 
 ```bash
 ./setup-ssh.sh

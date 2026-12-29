@@ -6,15 +6,21 @@ contraseñas no aparecen en la lista de procesos). Responde siempre una línea J
 """
 import json
 import re
+import socket
 import subprocess
 import sys
+import time
 from datetime import timedelta
 
 import accounts
 import config
 import db
+import monitor
 import service
-from system import get_stats
+from system import get_ip, get_stats
+
+
+HOST_RE = re.compile(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 
 
 class Invalid(Exception):
@@ -35,8 +41,23 @@ def target(data):
     return user
 
 
+def timezone(data):
+    return integer({"tz": data.get("tz", 0)}, "tz", -900, 900)
+
+
+def live():
+    """Contadores en vivo; la app calcula la velocidad entre dos consultas."""
+    try:
+        return monitor.read()[0] if config.SSH_ACCOUNTS else {}
+    except (OSError, subprocess.SubprocessError, KeyError, ValueError):
+        return {}
+
+
 def status(data):
+    tz = timezone(data)
     online = accounts.connections() if config.SSH_ACCOUNTS else {}
+    counters, clock = live(), time.monotonic()
+    today, month = monitor.totals(tz, 1), monitor.totals(tz, 30)
     now = db.now()
     users = [
         {
@@ -46,6 +67,10 @@ def status(data):
             "expire": u["expire"],
             "left": max(0, int((service.expiry_of(u) - now).total_seconds())),
             "online": len(online.get(u["username"], [])),
+            "down": counters.get(u["username"], (0, 0))[0],
+            "up": counters.get(u["username"], (0, 0))[1],
+            "today": today.get(u["id"], 0),
+            "month": month.get(u["id"], 0),
         }
         for u in db.get_users()
     ]
@@ -53,6 +78,11 @@ def status(data):
         **get_stats(),
         "ports": {"ssh": config.SSH_PORT, "http": config.HTTP_PORT, "ssl": config.TLS_PORT},
         "limit": config.MAX_CONNECTIONS,
+        "address": config.PUBLIC_HOST,
+        "clock": clock,
+        "days": monitor.daily(tz, 14),
+        "events": monitor.events(),
+        "lastEvent": monitor.last_event(),
         "users": users,
     }
 
@@ -69,14 +99,44 @@ def create(data):
     return {"name": name, "password": password, "days": days}
 
 
+def set_env(key, value):
+    path = config.BASE_DIR / ".env"
+    text = re.sub(rf"(?m)^{key}=.*\n?", "", path.read_text())
+    path.write_text(f"{text.rstrip()}\n{key}={value}\n")
+
+
 def limit(data):
     value = integer(data, "limit", 0, 100)
-    path = config.BASE_DIR / ".env"
-    text = re.sub(r"(?m)^MAX_CONNECTIONS=.*\n?", "", path.read_text())
-    path.write_text(f"{text.rstrip()}\nMAX_CONNECTIONS={value}\n")
+    set_env("MAX_CONNECTIONS", value)
     subprocess.run(["systemctl", "restart", "chomelo"], check=True, timeout=30,
                    stdout=subprocess.DEVNULL)
     return {"limit": value}
+
+
+def address(data):
+    """Dominio para los clientes. Vacío: se vuelve a dar la IP."""
+    host = str(data.get("host", "")).strip().lower().rstrip(".")
+    if host:
+        if not HOST_RE.fullmatch(host):
+            raise Invalid("Escribe solo el dominio, por ejemplo vpn.midominio.com")
+        try:
+            found = {info[4][0] for info in socket.getaddrinfo(host, None, socket.AF_INET)}
+        except OSError:
+            raise Invalid("Ese dominio no existe todavía. Si lo acabas de crear, espera un rato.")
+        if get_ip() not in found:
+            raise Invalid("Ese dominio no apunta a este servidor. Crea un registro A con su IP.")
+    set_env("PUBLIC_HOST", host)
+    return {"host": host}
+
+
+def usage(data):
+    user = target(data)
+    return {"days": monitor.daily(timezone(data), 30, user["id"])}
+
+
+def events(data):
+    found = monitor.events(integer(data, "after", 0, 2**60))
+    return {"events": found, "last": monitor.last_event()}
 
 
 def remove(data):
@@ -94,6 +154,9 @@ COMMANDS = {
     "reset": lambda d: {"password": service.reset(target(d))},
     "delete": remove,
     "limit": limit,
+    "address": address,
+    "usage": usage,
+    "events": events,
 }
 
 

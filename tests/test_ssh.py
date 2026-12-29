@@ -145,7 +145,7 @@ def test_connection_limit_keeps_newest(monkeypatch):
     killed = []
     processes = [types.SimpleNamespace(kill=lambda n=n: killed.append(n)) for n in range(3)]
     monkeypatch.setattr(accounts, "connections", lambda: {"ana": processes, "eva": processes[:1]})
-    accounts.enforce_limit()
+    assert accounts.enforce_limit() == ["ana", "ana"]
     assert killed == [0, 1]
     monkeypatch.setattr(accounts, "MAX_CONNECTIONS", 0)
     accounts.enforce_limit()

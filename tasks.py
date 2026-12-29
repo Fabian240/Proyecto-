@@ -1,13 +1,17 @@
 import asyncio
 import logging
+import time
 
 import accounts
 import db
+import monitor
 from config import ADMIN_ID, SSH_ACCOUNTS
 
 log = logging.getLogger(__name__)
 INTERVAL = 60  # segundos
 LIMIT_INTERVAL = 5
+SHARE_CUTS = 3  # cortes en SHARE_WINDOW segundos para avisar de una cuenta compartida
+SHARE_WINDOW = 600
 
 
 async def check_expired(bot):
@@ -43,16 +47,38 @@ async def expiry_loop(bot):
 
 
 async def limit_loop():
+    recent = {}  # usuario -> momentos en que se le cortó una conexión sobrante
     while True:
         try:
-            await asyncio.to_thread(accounts.enforce_limit)
+            for name in await asyncio.to_thread(accounts.enforce_limit):
+                # Cambiar de wifi a datos corta una vez; expulsarse sin parar es compartir.
+                now = time.monotonic()
+                times = [t for t in recent.get(name, []) if now - t < SHARE_WINDOW] + [now]
+                recent[name] = times
+                if len(times) >= SHARE_CUTS:
+                    monitor.sharing(name)
+                    recent[name] = []
         except Exception:
             log.exception("Fallo al revisar conexiones")
         await asyncio.sleep(LIMIT_INTERVAL)
 
 
+async def monitor_loop():
+    rounds = 0
+    while True:
+        try:
+            # La base de datos solo se toca desde este hilo.
+            monitor.store(*await asyncio.to_thread(monitor.collect))
+            if rounds % 720 == 0:
+                monitor.prune()
+        except Exception:
+            log.exception("Fallo al medir el consumo")
+        rounds += 1
+        await asyncio.sleep(LIMIT_INTERVAL)
+
+
 def loops(bot):
-    return [expiry_loop(bot)] + ([limit_loop()] if SSH_ACCOUNTS else [])
+    return [expiry_loop(bot)] + ([limit_loop(), monitor_loop()] if SSH_ACCOUNTS else [])
 
 
 async def run_without_bot():

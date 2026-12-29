@@ -69,9 +69,13 @@ final class Api {
         return view;
     }
 
-    private Object forget() {
+    synchronized void close() {
         if (ssh != null) ssh.close();
         ssh = null;
+    }
+
+    private Object forget() {
+        close();
         store.save(null);
         return JSONObject.NULL;
     }
@@ -101,8 +105,10 @@ final class Api {
         ssh = new Ssh(config.getString("host"), config.getInt("port"),
                 config.getString("password"), config.optString("key", null));
         ssh.connect();
-        config.put("key", ssh.hostKey());
-        store.save(config.toString());
+        // Al reconectar no se reescribe nada: así no se deshace un "olvidar" simultáneo.
+        if (args.has("password") || !config.has("key")) {
+            store.save(config.put("key", ssh.hostKey()).toString());
+        }
         return state();
     }
 

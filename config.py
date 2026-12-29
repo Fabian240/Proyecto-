@@ -13,6 +13,7 @@ SSH_ACCOUNTS = os.getenv("SSH_ACCOUNTS", "").strip() == "1"
 SSH_PORT = os.getenv("SSH_PORT", "").strip() or "22"
 HTTP_PORT = os.getenv("HTTP_PORT", "").strip()
 TLS_PORT = os.getenv("TLS_PORT", "").strip()
+PUBLIC_HOST = os.getenv("PUBLIC_HOST", "").strip()
 MAX_CONNECTIONS = int(os.getenv("MAX_CONNECTIONS", "").strip() or 1)
 DB_PATH = os.getenv("DB_PATH", "").strip() or str(BASE_DIR / "saas.db")
 

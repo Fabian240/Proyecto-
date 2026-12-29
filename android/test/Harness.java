@@ -19,7 +19,14 @@ public class Harness {
         HttpServer http = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.parseInt(a[1])), 0);
         http.createContext("/", x -> {
             JSONObject q = new JSONObject(new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            byte[] r = api.call(q.getString("op"), q.getString("args")).getBytes(StandardCharsets.UTF_8);
+            byte[] r;
+            try {
+                r = (q.getString("op").equals("ps4")
+                        ? new JSONObject().put("ok", true).put("data", Console.find(q.getString("args"), 9987, 400)).toString()
+                        : api.call(q.getString("op"), q.getString("args"))).getBytes(StandardCharsets.UTF_8);
+            } catch (Exception e) {
+                throw new java.io.IOException(e);
+            }
             x.sendResponseHeaders(200, r.length);
             x.getResponseBody().write(r);
             x.close();

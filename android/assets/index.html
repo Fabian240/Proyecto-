@@ -2,213 +2,254 @@
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline'">
-<title>Mi servidor</title>
+<title>Vigía</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#0b0d10,#f3f5f8);--soft:light-dark(#f1f1ee,#1b2028);--dim:light-dark(#555b63,#aab2bd);--off:light-dark(#d3d5d8,#3a414c);--red:light-dark(#d81b16,#ff6b64);--blue:light-dark(#0a5cff,#6b9dff);--green:light-dark(#007f47,#35c98a);--amber:#ffb400}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light dark;--page:light-dark(#f4f5f4,#121514);--card:light-dark(#fff,#1b1f1e);--ink:light-dark(#151918,#eef1f0);--dim:light-dark(#5d6664,#a0aaa7);--line:light-dark(#e1e4e3,#2e3432);--brand:light-dark(#0b6b69,#54bdb8);--onbrand:light-dark(#fff,#0b1f1e);--data:light-dark(#257de0,#338ced);--good:light-dark(#067a18,#35c24a);--bad:light-dark(#c42b2c,#f07c7c);--warn:light-dark(#8a5a00,#f2b233)}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding:16px 0 90px}
-body{-webkit-tap-highlight-color:transparent;margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;overflow-x:clip;padding-bottom:88px}
-main{max-width:640px;margin:auto;padding:0 16px}
-header{background:var(--amber);color:#0b0d10}
-header div{max-width:640px;margin:auto;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-h1{font-size:22px;line-height:1.1;margin:0;font-weight:800}
-header p{margin:2px 0 0;font-size:14px}
-h2{font-size:32px;line-height:1.05;font-weight:800;margin:26px 0 8px}
-h3{font-size:19px;line-height:1.2;margin:28px 0 8px;font-weight:800}
-p{margin:0 0 12px}.dim{color:var(--dim);font-size:15px}
-button,input,select{font:inherit;color:inherit;min-height:46px;border-radius:10px}
-button{border:0;background:var(--soft);padding:8px 14px;font-weight:600;cursor:pointer}
-button.main{background:var(--ink);color:var(--bg)}
-button.bad{color:var(--red)}
-header button{background:#0b0d10;color:#fff;flex:none}
-input,select{width:100%;border:2px solid var(--off);background:var(--bg);padding:8px 12px;font-size:16px}
-:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-label{display:block;font-weight:600;font-size:15px}
-form{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:10px;align-items:end}
-form button{grid-column:1/-1}
-#map{display:block;width:100%;height:auto;margin-top:12px}
-#map text{fill:var(--ink);font:600 14px system-ui,sans-serif}
-.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 4px}
-.nums b{display:block;font-size:28px;line-height:1.1;font-weight:800}.nums span{font-size:13px;color:var(--dim)}
-.bar{display:grid;grid-template-columns:48px 1fr 48px;gap:10px;align-items:center;font-size:15px;margin:8px 0}
-.bar i{height:12px;border-radius:6px;background:var(--off);overflow:hidden}
-.bar u{display:block;height:100%;background:var(--blue);transition:width .4s}.bar b{text-align:right}
-ul,ol{list-style:none;padding:0;margin:0}
-#users>li{border-top:2px solid var(--off);padding:4px 0}
-.row{width:100%;background:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;text-align:left}
-.row strong{font-size:18px;overflow-wrap:anywhere}.row small{display:block;font-weight:400;font-size:14px;color:var(--dim)}
-.tag{flex:none;font-size:14px;font-weight:800}.on{color:var(--green)}.sus{color:var(--red)}.exp{color:var(--dim)}
-.acts{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 14px}
-.dev{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;font-size:15px}
-#tests{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#tests button{text-align:left;line-height:1.25}#tests small{display:block;font-weight:400;color:var(--dim);font-size:13px}
-.result{border-radius:10px;padding:12px 14px;background:var(--soft);margin:12px 0}
-.set{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:12px;align-items:center;margin:10px 0}
-#goals li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;position:relative;padding-bottom:20px}
-#goals li::before{content:"";position:absolute;left:14px;top:18px;bottom:-14px;width:6px;background:var(--off)}
-#goals li:last-child::before{display:none}
-#goals svg{position:relative;width:34px;height:34px}#goals p{margin:2px 0 0;font-size:15px}
-#goals strong{font-size:17px}#goals .ok::before{background:var(--blue)}
-#log li{border-top:1px solid var(--off);padding:10px 0;font-size:15px}
-code{display:block;margin-top:4px;font:13px/1.45 ui-monospace,Menlo,monospace;color:var(--dim);overflow-wrap:anywhere}
-nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:2px solid var(--ink);z-index:2}
-nav div{max-width:640px;margin:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-nav a{padding:9px 2px 11px;text-align:center;color:var(--dim);text-decoration:none;font-weight:600;font-size:14px}
-nav svg{display:block;margin:0 auto 2px;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-nav a[aria-current]{color:var(--ink);box-shadow:inset 0 5px var(--amber)}
-#msg{position:fixed;left:16px;right:16px;bottom:88px;max-width:608px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:3;font-size:15px}
-#msg button{background:none;color:inherit;text-decoration:underline;flex:none}
-[hidden]{display:none!important}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
-
-main>section{padding-bottom:12px}
-form.one{grid-template-columns:minmax(0,1fr)}form.one button{margin-top:6px}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.45 system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+main{max-width:640px;margin:auto;padding:4px 16px 100px}
+header{max-width:640px;margin:auto;padding:12px 16px;display:flex;align-items:center;gap:10px}
+header b{font-size:19px;font-weight:700}
+.logo{width:32px;height:32px;flex:none}
+#state{margin-left:auto;font-size:13px;color:var(--dim);display:flex;align-items:center;gap:6px}
+#state::before,.dot::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+#state.ok::before,.dot.ACTIVE::before{background:var(--good)}#state.off::before,.dot.SUSPENDED::before{background:var(--bad)}
+h1{font-size:26px;line-height:1.15;font-weight:700;margin:10px 0 16px}
+h2{font-size:15px;font-weight:600;margin:0 0 10px}
+p{margin:0 0 10px}.dim,small{color:var(--dim);font-size:13px}
+button,input,select{font:inherit;color:inherit;min-height:46px;border-radius:9px}
+button{border:1px solid var(--line);background:var(--card);padding:8px 14px;font-weight:600}
+button.main{background:var(--brand);border-color:var(--brand);color:var(--onbrand)}
+button.bad{color:var(--bad)}button.link{border:0;background:none;color:var(--brand);padding:8px 0}
 button:disabled{opacity:.5}
-ol.steps{list-style:decimal;padding-left:22px}ol.steps li{margin:6px 0}
-#ilog{background:#0b0d10;color:#e8ebef;border-radius:10px;padding:12px;font:13px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:46vh;overflow:auto;min-height:90px}
-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0 0 12px}dt{color:var(--dim)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
-#card{border:3px solid var(--ink);border-radius:12px;padding:14px;margin:18px 0}
-#card pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 ui-monospace,monospace;margin:8px 0 12px;user-select:text;-webkit-user-select:text}
+.icon{width:46px;padding:0;display:grid;place-items:center;flex:none}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+input,select{width:100%;border:1px solid var(--line);background:var(--card);padding:8px 12px;font-size:16px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+label{display:block;font-size:13px;font-weight:600;color:var(--dim)}label input,label select{margin-top:5px;color:var(--ink);font-weight:400}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 12px}
+.err{color:var(--bad);margin:10px 0 0}
+#v-login{max-width:380px;margin:9vh auto 0}
+#v-login .logo{width:68px;height:68px;display:block;margin:0 auto 14px}
+#v-login h1{text-align:center;font-size:30px;margin:0 0 28px}
+#login{display:grid;gap:14px}summary{color:var(--dim);font-size:14px;padding:6px 0}
+.big{font-size:34px;font-weight:700;line-height:1.1}.big small{font-size:16px;font-weight:500}
+.split{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.kpis .card{margin:0;padding:12px 14px}.kpis b{display:block;font-size:23px;line-height:1.2}
+.chart{display:block;width:100%;height:120px;margin-top:10px;touch-action:pan-y}
+.chart text{fill:var(--dim);font:12px system-ui,sans-serif}
+.tip{min-height:19px;font-size:13px;color:var(--dim)}
+.bar{display:grid;grid-template-columns:46px 1fr 44px;gap:10px;align-items:center;font-size:14px;margin:9px 0}
+.bar i{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.bar u{display:block;height:100%;background:var(--data);border-radius:3px}.bar b{text-align:right;font-weight:600}
+ul{list-style:none;margin:0;padding:0}
+.list{padding:0 16px}.list>li+li{border-top:1px solid var(--line)}
+.row{width:100%;border:0;background:none;border-radius:0;padding:12px 0;display:flex;align-items:center;gap:12px;text-align:left;font-weight:400}
+.row>span{flex:1}.row strong{display:block;font-size:16px;font-weight:600;overflow-wrap:anywhere}.row em{font-style:normal;text-align:right;font-weight:600;flex:none}.row em small{display:block;font-weight:400}
+.dot{display:flex;align-items:center;gap:7px}
+.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:0}dt{color:var(--dim)}dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;margin:0 0 14px;user-select:text;-webkit-user-select:text}
+#ilog{background:#0b0d10;color:#e8ebef;border-radius:9px;padding:12px;margin:14px 0 0;max-height:46vh;overflow:auto;min-height:90px}
+.tools{display:flex;gap:10px;margin-bottom:12px}
+.sw{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px;color:var(--ink);min-height:44px}.sw input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--brand)}
+nav{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);z-index:2}
+nav div{max-width:640px;margin:auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+nav a{position:relative;padding:9px 0 10px;text-align:center;color:var(--dim);text-decoration:none;font-size:12px;font-weight:600}
+nav svg.i{display:block;margin:0 auto 3px}nav a[aria-current]{color:var(--brand)}
+#badge{position:absolute;top:5px;left:calc(50% + 5px);background:var(--bad);color:var(--card);border-radius:9px;font-size:11px;min-width:18px;padding:0 4px;line-height:18px}
+#msg{position:fixed;left:16px;right:16px;bottom:82px;max-width:608px;margin:auto;background:var(--ink);color:var(--page);border-radius:9px;padding:12px 14px;z-index:3;font-size:14px}
+[hidden]{display:none!important}
 </style></head><body>
-<header><div><div style="padding:0;margin:0;display:block"><h1>Mi servidor</h1><p id="sub">Sin conectar</p></div><button id="refresh" hidden>Actualizar</button></div></header>
+<header id="top"><svg class="logo" viewBox="22 22 64 64"><rect x="22" y="22" width="64" height="64" rx="15" fill="#0b6b69"/><path d="M31 54C37 43 45 38 54 38S71 43 77 54C71 65 63 70 54 70S37 65 31 54Z" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round"/><circle cx="54" cy="54" r="9" fill="#fff"/><circle cx="54" cy="54" r="3.8" fill="#0b6b69"/></svg><b>Vigía</b><span id="state"></span><button class="icon" id="refresh" aria-label="Actualizar"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button></header>
 <main>
-<section id="v-conectar" hidden>
-<h2>Conecta tu droplet</h2>
-<form id="login" class="one">
-<label>IP del servidor<input id="host" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="203.0.113.10"></label>
-<label>Contraseña de root<input id="password" type="password" autocomplete="off"></label>
-<label>Puerto SSH<input id="port" type="number" inputmode="numeric" value="22" min="1" max="65535"></label>
-<button class="main">Conectar</button></form>
-<p class="error" id="lerr" role="alert" style="color:var(--red);margin-top:12px" hidden></p>
-<button id="retry" hidden>Reintentar con los datos guardados</button>
-<h3>Cómo crear el droplet</h3>
-<ol class="steps"><li>En DigitalOcean toca Create y luego Droplets.</li><li>Elige Ubuntu 24.04 y el plan básico con 1 GB de RAM.</li><li>En Authentication elige Password y pon una contraseña larga.</li><li>Cuando tenga IP, escríbela aquí.</li></ol>
-<p class="dim">La contraseña se guarda cifrada en este teléfono y solo se usa para entrar en tu servidor.</p>
+<section id="v-login" hidden>
+<div id="biglogo"></div><h1>Vigía</h1>
+<form id="login"><label>Servidor<input id="host" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="Dirección IP"></label>
+<label>Contraseña<input id="password" type="password" autocomplete="off"></label>
+<details><summary>Opciones avanzadas</summary><label>Puerto SSH<input id="port" type="number" inputmode="numeric" value="22" min="1" max="65535"></label></details>
+<button class="main" id="enter">Iniciar sesión</button></form>
+<p class="err" id="lerr" role="alert" hidden></p><button id="retry" class="link" hidden>Reintentar</button>
+<p style="text-align:center;margin-top:18px"><button class="link" id="goconsole">Monitorear mi PS4</button></p>
 </section>
-<section id="v-instalar" hidden>
-<h2 id="ititle"></h2><p id="itext"></p>
-<button class="main" id="install" style="width:100%"></button>
-<pre id="ilog" hidden></pre>
-<p style="margin-top:16px"><button id="later">Usar otro servidor</button></p>
+<section id="v-setup" hidden><h1 id="ititle"></h1><div class="card"><p id="itext"></p><button class="main" id="install" style="width:100%"></button><pre id="ilog" hidden></pre></div><button id="later">Usar otro servidor</button></section>
+<section id="v-resumen" hidden>
+<div class="card"><div class="split"><div><h2>Velocidad total ahora</h2><div class="big" id="speed"></div></div></div><svg class="chart" id="line" role="img" aria-label="Velocidad en los últimos minutos"></svg></div>
+<div class="kpis" id="kpis"></div>
+<div class="card"><h2>Descarga por día, últimos 14 días</h2><svg class="chart" id="days" role="img" aria-label="Descarga por día"></svg><div class="tip" id="daystip"></div></div>
+<div class="card"><h2>Mayor consumo hoy</h2><div id="topusers"></div></div>
+<div class="card"><h2>Recursos del servidor</h2><div id="res"></div></div>
 </section>
-<section id="v-servidor" hidden>
-<svg id="map" viewBox="0 0 360 236" role="img" aria-label="Usuarios conectados al servidor"></svg>
-<div class="nums" id="nums"></div><div id="bars"></div>
-<h3>Datos para tus usuarios</h3><dl id="info"></dl>
-<p class="dim">En HTTP Injector: el puerto SSH es la conexión directa, el HTTP lleva payload y el SSL usa SNI.</p>
-</section>
-<section id="v-usuarios" hidden>
-<h2>Usuarios</h2>
-<form id="new"><label>Nombre<input id="name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" placeholder="ej. carlos"></label><label>Días<input id="days" type="number" inputmode="numeric" min="1" max="3650" value="30"></label><button class="main">Crear usuario</button></form>
-<p class="error" id="uerr" role="alert" style="color:var(--red);margin-top:10px" hidden></p>
-<div id="card" hidden><strong id="ctitle"></strong><pre id="ctext"></pre><div class="acts" style="padding:0"><button class="main" id="share">Compartir</button><button id="copy">Copiar</button><button id="hide">Cerrar</button></div></div>
-<label style="margin:20px 0 14px">Buscar<input id="find" type="search" autocomplete="off"></label>
-<ul id="users"></ul>
-</section>
-<section id="v-ajustes" hidden>
-<h2>Ajustes</h2>
-<div class="set"><label for="limit">Celulares a la vez por usuario</label><select id="limit"></select></div>
-<h3>Servidor</h3><dl id="sinfo"></dl>
-<div class="acts"><button id="again">Reinstalar o reparar</button><button class="bad" id="forget">Olvidar este servidor</button></div>
-<p class="dim">Reinstalar conserva tus usuarios. Olvidar borra la IP y la contraseña de este teléfono, pero el droplet sigue encendido y cobrando: para dejar de pagar, destrúyelo en DigitalOcean.</p>
-</section>
+<section id="v-usuarios" hidden><h1>Usuarios</h1><div class="tools"><input id="find" type="search" autocomplete="off" placeholder="Buscar" aria-label="Buscar"><button class="main" id="gonew">Nuevo</button></div><ul class="card list" id="users"></ul></section>
+<section id="v-nuevo" hidden><h1>Nuevo usuario</h1><form id="new" class="card" style="display:grid;gap:14px"><label>Nombre<input id="name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32"></label><label>Días de acceso<input id="days2" type="number" inputmode="numeric" min="1" max="3650" value="30"></label><button class="main">Crear usuario</button></form><p class="err" id="uerr" role="alert" hidden></p></section>
+<section id="v-usuario" hidden><h1 id="uname"></h1>
+<div class="card" id="cred" hidden><h2>Datos de acceso</h2><p class="dim">La contraseña se guarda cifrada en el servidor: no se podrá volver a ver.</p><pre id="ctext"></pre><div class="acts"><button class="main" id="share">Compartir</button><button id="copy">Copiar</button></div></div>
+<div class="card"><h2>Velocidad ahora</h2><div class="big" id="uspeed"></div><svg class="chart" id="uline" role="img" aria-label="Velocidad del usuario"></svg></div>
+<div class="kpis" id="ukpis"></div>
+<div class="card"><h2>Descarga por día, últimos 30 días</h2><svg class="chart" id="udays" role="img" aria-label="Descarga diaria del usuario"></svg><div class="tip" id="udaystip"></div></div>
+<div class="card"><dl id="uinfo"></dl></div><div class="acts" id="uacts"></div></section>
+<section id="v-alertas" hidden><h1>Alertas</h1><div class="card" id="notif"><p id="ntext"></p><button id="nbtn">Activar notificaciones</button></div><ul class="card list" id="events"></ul></section>
+<section id="v-consola" hidden><h1>PlayStation 4</h1><div id="consoles"></div>
+<form class="card" id="cform" style="display:grid;gap:14px"><label>IP de la consola (opcional)<input id="cip" inputmode="decimal" autocomplete="off" placeholder="Automático"></label><button class="main">Buscar en mi wifi</button></form>
+<p class="dim">Muestra si está encendida o en reposo y el juego abierto. La PS4 no comparte su temperatura con otros aparatos. El celular debe estar en el mismo wifi.</p><button id="cback" hidden>Volver</button></section>
+<section id="v-ajustes" hidden><h1>Ajustes</h1>
+<div class="card"><h2>Usuarios</h2><label>Dispositivos a la vez por cuenta<select id="limit"></select></label></div>
+<div class="card"><h2>Privacidad</h2><label class="sw">Ocultar la IP en la app<input type="checkbox" id="hide"></label>
+<form id="addr" style="display:grid;gap:12px;margin-top:10px"><label>Dominio para clientes<input id="domain" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="vpn.midominio.com"></label><button>Guardar dominio</button></form>
+<p class="err" id="derr" role="alert" hidden></p><p class="dim" style="margin:10px 0 0">Tus clientes recibirán el dominio en lugar de la IP. Quien sepa de redes puede averiguar a qué IP apunta.</p></div>
+<div class="card"><h2>Servidor</h2><dl id="sinfo"></dl></div>
+<div class="acts"><button id="again">Reparar</button><button class="bad" id="forget">Cerrar sesión</button></div>
+<p class="dim" style="margin-top:12px">Cerrar sesión borra los datos de este teléfono. El servidor sigue encendido y cobrando hasta que lo destruyas en tu proveedor.</p></section>
 </main>
-<div id="msg" role="status" hidden><span></span></div>
-<nav aria-label="Secciones"><div>
-<a href="#servidor"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.1M7 16.5h.1"/></svg>Servidor</a>
-<a href="#usuarios"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg>Usuarios</a>
-<a href="#ajustes"><svg viewBox="0 0 24 24"><path d="M5 21V4h13l-3 4 3 4H5"/></svg>Ajustes</a>
-</div></nav>
+<div id="msg" role="status" hidden></div>
+<nav aria-label="Secciones" hidden><div id="tabs"></div></nav>
 <script>
 'use strict';
-const $=i=>document.getElementById(i),VIEWS=['conectar','instalar','servidor','usuarios','ajustes'];
-const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let host='',system='',data=null,open=0,sure='',stage='conectar',busy=false,timer,poll,seq=0;
+const $=i=>document.getElementById(i),esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ICON={resumen:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',usuarios:'<circle cx="9" cy="8" r="4"/><path d="M2 21c1-5 3-7 7-7s6 2 7 7M16 4a4 4 0 0 1 0 8M19 15c2 1 3 3 3 6"/>',alertas:'<path d="M6 9a6 6 0 0 1 12 0v5l2 3H4l2-3zM10 21h4"/>',consola:'<path d="M7 7h10a5 5 0 0 1 5 5l-1 5c-1 2-3 2-4 0l-1-2H8l-1 2c-1 2-3 2-4 0l-1-5a5 5 0 0 1 5-5zM7 10v3M5.500 11.500h3M16 11.500h1"/>',ajustes:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'};
+const TABS=[['resumen','Resumen'],['usuarios','Usuarios'],['alertas','Alertas'],['consola','PS4'],['ajustes','Ajustes']];
+const VIEWS=['login','setup','resumen','usuarios','nuevo','usuario','alertas','consola','ajustes'];
+const svg=k=>`<svg class="i" viewBox="0 0 24 24">${ICON[k]}</svg>`;
+$('tabs').innerHTML=TABS.map(([k,t])=>`<a href="#${k}">${svg(k)}${t}${k==='alertas'?'<span id="badge" hidden></span>':''}</a>`).join('');
+$('biglogo').append(document.querySelector('header .logo').cloneNode(true));
+const mem={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+
+let host='',system='',data=null,stage='login',view='',uid=0,busy=false,sure='',timer,poll,seq=0,rates={},hist=[],uhist={},prev=null,usage=null,consoles=null,read=+(mem.get('read')||0);
 const waiting={};
 window.onNative=(id,text)=>{const f=waiting[id];delete waiting[id];if(f)f(JSON.parse(text))};
-const raw=(op,args)=>new Promise(done=>{waiting[++seq]=done;window.Native.call(seq,op,JSON.stringify(args||{}))});
-async function api(op,args){const a=await raw(op,args);if(a.ok)return a.data;const e=new Error(a.error);e.code=a.code;throw e}
+const ask=send=>new Promise((ok,no)=>{waiting[++seq]=a=>{if(a.ok)return ok(a.data);const e=new Error(a.error);e.code=a.code;no(e)};send(seq)});
+const api=(op,args)=>ask(id=>window.Native.call(id,op,JSON.stringify(args||{})));
 const panel=(command,args)=>api('panel',{command,data:args||{}});
-const say=t=>{$('msg').hidden=false;$('msg').firstElementChild.textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('msg').hidden=true,6000)};
-const error=(id,t)=>{$(id).hidden=!t;$(id).textContent=t||''};
-function lock(on,text){busy=on;document.querySelectorAll('main button,#refresh,#limit').forEach(b=>b.disabled=on);if(text)$('sub').textContent=text;else if(!on)$('sub').textContent=stage==='panel'?host:'Sin conectar'}
+const tz=()=>new Date().getTimezoneOffset();
+const say=t=>{$('msg').hidden=false;$('msg').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('msg').hidden=true,5000)};
+const fail=(id,t)=>{$(id).hidden=!t;$(id).textContent=t||''};
+const status=(t,c='')=>{$('state').textContent=t;$('state').className=c};
+function lock(on){busy=on;document.querySelectorAll('main button:not(#goconsole),main select,#refresh').forEach(b=>b.disabled=on)}
 
-function go(){const h=location.hash.slice(1),v=stage==='panel'?(['usuarios','ajustes'].includes(h)?h:'servidor'):stage;
- VIEWS.forEach(x=>$('v-'+x).hidden=x!==v);document.querySelector('nav').hidden=$('refresh').hidden=stage!=='panel';
- document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));scrollTo(0,0)}
-function show(s){stage=s;clearTimeout(poll);go()}
+// ---------- Formatos ----------
+const num=(n,d)=>n.toLocaleString('es',{maximumFractionDigits:d});
+const bytes=b=>b<1e3?num(b,0)+' B':b<1e6?num(b/1e3,0)+' KB':b<1e9?num(b/1e6,b<1e7?1:0)+' MB':num(b/1e9,2)+' GB';
+const speed=b=>{const s=b*8;return s<1e6?[num(s/1e3,0),'kbps']:[num(s/1e6,1),'Mbps']};
+const spd=b=>speed(b).join(' ');
+const date=t=>new Date(t).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'});
+const left=s=>s<=0?'Sin días':s<3600?'Menos de 1 hora':s<86400?Math.floor(s/3600)+' h restantes':Math.floor(s/86400)+(s<172800?' día restante':' días restantes');
+const NAMES={ACTIVE:'Activo',SUSPENDED:'Suspendido',EXPIRED:'Vencido'};
+const hidden=()=>mem.get('hide')!=='0';
+const ip=()=>hidden()?'•••.•••.•••.•••':host;
+const address=()=>data.address||host;
+const limit=()=>data.limit?data.limit+' a la vez':'Sin límite';
+const kpi=list=>list.map(([v,t])=>`<div class="card"><small>${t}</small><b>${v}</b></div>`).join('');
+const rows=list=>list.map(([a,b])=>`<dt>${a}</dt><dd>${esc(b)}</dd>`).join('');
 
-async function enter(args){error('lerr');$('retry').hidden=true;lock(true,'Conectando...');
- try{const r=await api('connect',args);host=(await api('saved')).host;system=r.system;$('password').value='';
-  if(r.state==='ready'){stage='panel';await load()}else offer(r.state)}
- catch(e){show('conectar');error('lerr',e.message);$('retry').hidden=!args.password?false:true;if(['none','hostkey','auth'].includes(e.code))$('retry').hidden=true}
- finally{lock(false)}}
+// ---------- Gráficos ----------
+function nice(max){const p=10**Math.floor(Math.log10(max||1));return [1,2,5,10].map(x=>x*p).find(x=>x>=max)||1}
+function columns(id,days){const el=$(id),w=el.clientWidth;if(!w)return;const h=120,top=nice(Math.max(...days.map(d=>d[0]),1e6)),lab=bytes(top),x0=8+lab.length*6.6,n=days.length,slot=(w-x0)/n,bw=Math.min(24,slot-2),y=v=>96-(v/top)*84;
+ el.setAttribute('viewBox',`0 0 ${w} ${h}`);const now=new Date();const at=i=>{const d=new Date(now);d.setDate(d.getDate()-(n-1-i));return d.toLocaleDateString('es',{day:'numeric',month:'short'})};
+ el.innerHTML=`<path d="M${x0} 12H${w}M${x0} 96H${w}" stroke="var(--line)"/><text x="0" y="16">${lab}</text><text x="0" y="100">0</text>`+days.map(([v],i)=>{const x=x0+i*slot+(slot-bw)/2,t=y(v),r=Math.min(4,bw/2,96-t);return `<rect data-i="${i}" x="${x0+i*slot}" y="0" width="${slot}" height="104" fill="transparent"/>`+(v?`<path pointer-events="none" d="M${x} 96V${t+r}q0 ${-r} ${r} ${-r}h${bw-2*r}q${r} 0 ${r} ${r}V96z" fill="var(--data)"/>`:'')}).join('')+`<text x="${x0}" y="115">${at(0)}</text><text x="${w}" y="115" text-anchor="end">hoy</text>`;
+ const tip=$(id+'tip'),show=i=>tip.textContent=`${i===n-1?'Hoy':at(i)}: ${bytes(days[i][0])} de bajada, ${bytes(days[i][1])} de subida`;show(n-1);
+ el.onpointerdown=el.onpointermove=e=>{const r=e.target.dataset?.i;if(r!==undefined)show(+r)}}
+function line(id,vals){const el=$(id),w=el.clientWidth;if(!w)return;const top=nice(Math.max(...vals.map(v=>v*8),1e5))/8,lab=spd(top),n=60,x=i=>w-6-(vals.length-1-i)*(w-6)/(n-1),y=v=>100-(v/top)*76;
+ el.setAttribute('viewBox',`0 0 ${w} 120`);const pts=vals.map((v,i)=>`${x(i).toFixed(1)} ${y(v).toFixed(1)}`);
+ el.innerHTML=`<path d="M0 24H${w}M0 100H${w}" stroke="var(--line)"/><text x="0" y="18">${lab}</text><text x="0" y="116">hace 5 min</text><text x="${w}" y="116" text-anchor="end">ahora</text>`+(pts.length>1?`<path d="M${pts.join('L')}L${x(vals.length-1)} 100L${x(0)} 100z" fill="var(--data)" opacity=".1"/><path d="M${pts.join('L')}" fill="none" stroke="var(--data)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`:'')+(pts.length?`<circle cx="${x(vals.length-1)}" cy="${y(vals.at(-1))}" r="4" fill="var(--data)" stroke="var(--card)" stroke-width="2"/>`:'')}
 
-function offer(state){show('instalar');$('ilog').hidden=true;$('install').hidden=false;
- const up=state==='outdated';$('ititle').textContent=up?'Hay una versión nueva':'Servidor listo para instalar';
- $('itext').textContent=up?'La app trae cambios para tu servidor. Actualizar conserva tus usuarios, pero corta sus conexiones un momento.':`Conectado a ${host} (${system}). Se instalarán el panel, los puertos y el cortafuegos. Tarda unos minutos.`;
- $('install').textContent=up?'Actualizar servidor':'Instalar';if(state==='running')watch()}
-async function install(){lock(true,'Copiando archivos...');try{await api('install');watch()}catch(e){say(e.message)}finally{lock(false,host)}}
-function watch(){show('instalar');$('install').hidden=true;$('ilog').hidden=false;$('ititle').textContent='Instalando...';$('itext').textContent='Puedes salir de la app: la instalación sigue en el servidor.';let bad=0;
+// ---------- Navegación ----------
+function route(){const h=location.hash.slice(1),was=view;
+ if(stage==='panel'){view=['usuarios','nuevo','usuario','alertas','consola','ajustes'].includes(h)?h:'resumen';if(view==='usuario'&&!data.users.some(u=>u.id===uid))view='usuarios'}
+ else view=h==='consola'?h:stage;
+ VIEWS.forEach(v=>$('v-'+v).hidden=v!==view);const inside=stage==='panel';
+ document.querySelector('nav').hidden=$('refresh').hidden=!inside;$('top').hidden=view==='login';$('state').hidden=!inside;$('cback').hidden=inside;
+ const tab={nuevo:'usuarios',usuario:'usuarios'}[view]||view;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+ if(was!==view){scrollTo(0,0);sure='';if(was==='usuario'){$('cred').hidden=true;$('ctext').textContent=''}}
+ if(inside)draw();drawConsoles()}
+function show(s){stage=s;clearTimeout(poll);route()}
+const goto=h=>{if(location.hash==='#'+h)route();else location.hash=h};
+
+// ---------- Conexión e instalación ----------
+async function enter(args){fail('lerr');$('retry').hidden=true;lock(true);$('enter').textContent='Conectando...';
+ try{const r=await api('connect',args);host=(await api('saved')).host;system=r.system;$('password').value='';if(r.state==='ready')await open();else offer(r.state)}
+ catch(e){show('login');fail('lerr',e.message);$('retry').hidden=!!args.password||['none','hostkey','auth'].includes(e.code)}
+ finally{lock(false);$('enter').textContent='Iniciar sesión'}}
+async function open(){prev=null;hist=[];uhist={};take(await panel('status',{tz:tz()}));show('panel');usual()}
+const usual=()=>{if(window.Native.canNotify&&!window.Native.canNotify()&&!mem.get('asked')){mem.set('asked',1);window.Native.askNotify()}};
+function offer(state){show('setup');$('ilog').hidden=true;$('install').hidden=false;const up=state==='outdated';$('ititle').textContent=up?'Actualización disponible':'Preparar servidor';
+ $('itext').textContent=up?'Esta versión mejora tu servidor. Se conservan los usuarios; sus conexiones se cortan un momento.':`Conexión correcta con ${system}. Se instalará el panel, los puertos y la protección.`;$('install').textContent=up?'Actualizar':'Instalar';if(state==='running')watch()}
+async function install(){lock(true);try{await api('install');watch()}catch(e){say(e.message)}finally{lock(false)}}
+function watch(){show('setup');$('install').hidden=true;$('ilog').hidden=false;$('ititle').textContent='Instalando...';$('itext').textContent='Tarda unos minutos. Puedes salir: sigue en el servidor.';let bad=0;
  const step=async()=>{try{const p=await api('progress');bad=0;$('ilog').textContent=p.log||'Empezando...';$('ilog').scrollTop=1e6;
-   if(p.state==='done'){say('Servidor instalado');stage='panel';await load();lock(false);return}
-   if(p.state!=='running'){$('ititle').textContent='No se pudo instalar';$('itext').textContent='Mira las últimas líneas. Puedes volver a intentarlo sin perder nada.';$('install').hidden=false;$('install').textContent='Intentar otra vez';return}
+   if(p.state==='done'){await open();say('Servidor listo');return}
+   if(p.state!=='running'){$('ititle').textContent='No se pudo instalar';$('itext').textContent='Revisa las últimas líneas. Puedes volver a intentarlo sin perder nada.';$('install').hidden=false;$('install').textContent='Intentar otra vez';return}
   }catch(e){if(++bad>3)$('itext').textContent=e.message+' Sigo intentando...'}
   poll=setTimeout(step,3000)};step()}
 
-async function load(){data=await panel('status');show('panel');draw()}
-async function refresh(quiet){if(busy||stage!=='panel')return;if(!quiet)lock(true,'Actualizando...');
- try{data=await panel('status');draw()}catch(e){if(!quiet)say(e.message)}finally{if(!quiet)lock(false)}}
+// ---------- Datos ----------
+function take(d){const dt=prev?d.clock-prev.clock:0;
+ // Con menos de 3 s entre lecturas la velocidad sale falsa: se mantiene la anterior.
+ if(!prev||dt<0||dt>=3){let total=0;const next={};
+  for(const u of d.users){const p=prev?.users.find(x=>x.id===u.id),ok=p&&dt>0&&u.down>=p.down&&u.up>=p.up,r=ok?[(u.down-p.down)/dt,(u.up-p.up)/dt]:[0,0];next[u.id]=r;total+=r[0]+r[1];if(dt>0)uhist[u.id]=(uhist[u.id]||[]).concat(r[0]+r[1]).slice(-60)}
+  if(dt>0)hist=hist.concat(total).slice(-60);rates=next;prev=d}
+ for(const u of d.users)rates[u.id]=rates[u.id]||[0,0];
+ data=d;status('En línea','ok');window.Native.seen?.(d.lastEvent)}
+async function refresh(quiet){if(busy||stage!=='panel')return;if(!quiet)lock(true);
+ try{take(await panel('status',{tz:tz()}));if(view!=='nuevo'||!quiet)draw()}catch(e){status('Sin conexión','off');if(!quiet)say(e.message)}finally{if(!quiet)lock(false)}}
+async function act(work){if(busy)return;lock(true);try{await work()}catch(e){say(e.message)}
+ try{take(await panel('status',{tz:tz()}))}catch{status('Sin conexión','off')}lock(false);route()}
 
-const COLORS=['var(--blue)','var(--amber)','var(--red)'];
-function map(){const on=data.users.filter(u=>u.online),y=[44,118,192];
- $('map').innerHTML=[0,1,2].map(i=>{const u=on[i],more=i===2&&on.length>3?` y ${on.length-3} más`:'';
-  return `<path d="M30 ${y[i]}H196L${i===1?226:248} ${i===1?118:i?140:96}H270" fill="none" stroke="${u?COLORS[i]:'var(--off)'}" stroke-width="11" stroke-linejoin="round"/>
-  <rect x="16" y="${y[i]-19}" width="24" height="38" rx="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/><path d="M25 ${y[i]+12}h6" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>
-  <text x="50" y="${y[i]-13}">${u?esc(u.name.slice(0,14))+more:'libre'}</text>`}).join('')+`<rect x="266" y="60" width="80" height="116" rx="9" fill="#0b0d10" stroke="var(--ink)" stroke-width="2"/>`+[0,1,2].map(i=>`<rect x="274" y="${70+i*33}" width="64" height="26" rx="4" fill="#2b323c"/><circle cx="286" cy="${83+i*33}" r="4" fill="${on[i]?'#35c98a':'#6a7480'}"/><path d="M300 ${83+i*33}h28" stroke="#6a7480" stroke-width="4" stroke-linecap="round"/>`).join('')+'<text x="306" y="198" text-anchor="middle">Servidor</text>'}
-const rows=list=>list.map(([a,b])=>`<dt>${a}</dt><dd>${esc(b)}</dd>`).join('');
-const date=t=>new Date(t).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'});
-const left=s=>s<=0?'Sin días':s<3600?'Menos de 1 hora':s<86400?'Quedan '+Math.floor(s/3600)+' h':'Quedan '+Math.floor(s/86400)+(s<172800?' día':' días');
-const limit=()=>data.limit?data.limit+' a la vez':'sin límite';
-function draw(){const cnt=s=>data.users.filter(u=>u.status===s).length,focus=document.activeElement?.dataset?.k;map();
- $('nums').innerHTML=[[data.users.reduce((n,u)=>n+u.online,0),'conectados'],[cnt('ACTIVE'),'activos'],[cnt('SUSPENDED'),'suspend.'],[cnt('EXPIRED'),'vencidos']].map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
- $('bars').innerHTML=[['CPU',data.cpu],['RAM',data.ram],['Disco',data.disk]].map(([n,v])=>`<div class="bar"><span>${n}</span><i><u style="width:${+v}%"></u></i><b>${Math.round(v)}%</b></div>`).join('');
- $('info').innerHTML=rows([['IP',host],['SSH',data.ports.ssh],['HTTP',data.ports.http],['SSL',data.ports.ssl],['Conexiones',limit()]]);
- $('sinfo').innerHTML=rows([['IP',host],['Sistema',system]]);
- $('limit').innerHTML=[...new Set([1,2,3,5,data.limit,0])].filter((n,i,a)=>a.indexOf(n)===i).map(n=>`<option value="${n}">${n||'Sin límite'}</option>`).join('');$('limit').value=data.limit;
- const q=$('find').value.trim().toLowerCase(),list=data.users.filter(u=>u.name.toLowerCase().includes(q)),TAG={ACTIVE:['on','Activo'],SUSPENDED:['sus','Suspendido'],EXPIRED:['exp','Vencido']};
- $('users').innerHTML=list.map(u=>{const o=open===u.id,t=TAG[u.status]||['exp',esc(u.status)],b=(a,x,c='')=>`<button class="${c}" data-a="${a}" data-u="${u.id}" data-k="${a}${u.id}"${busy?' disabled':''}>${x}</button>`;
-  return `<li><button class="row" data-a="open" data-u="${u.id}" data-k="open${u.id}" aria-expanded="${o}"><span><strong>${esc(u.name)}</strong><small>${left(u.left)} · ${u.online?u.online+(u.online>1?' conectados':' conectado'):'sin conexión'}</small></span><span class="tag ${t[0]}">${t[1]}</span></button>${o?`<p class="dim">${u.status==='EXPIRED'?'Venció':'Vence'} el ${date(u.expire)}</p><div class="acts">${b('d7','+7 días')}${b('d30','+30 días','main')}${u.status==='ACTIVE'?b('suspend','Suspender'):u.status==='SUSPENDED'?b('activate','Activar'):''}${b('reset','Nueva contraseña')}${b('delete',sure==='delete'+u.id?'Toca otra vez para eliminar':'Eliminar','bad')}</div>`:''}</li>`}).join('')||`<li class="dim" style="padding:16px 0">${q?'Nadie con ese nombre.':'Todavía no hay usuarios. Crea el primero arriba.'}</li>`;
- if(focus)document.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus()}
+// ---------- Pantallas ----------
+function draw(){if(!data)return;const cnt=s=>data.users.filter(u=>u.status===s).length,sum=k=>data.users.reduce((n,u)=>n+u[k],0),news=data.events.filter(e=>e.notify&&e.id>read).length;
+ if(view==='alertas'&&data.lastEvent>read){read=data.lastEvent;mem.set('read',read)}else if(data.lastEvent<read){read=0;mem.set('read',0)}
+ $('badge').hidden=!news||view==='alertas';$('badge').textContent=news>9?'9+':news;
+ if(view==='resumen'){const [v,u]=speed(hist.at(-1)||0);$('speed').innerHTML=hist.length?`${v} <small>${u}</small>`:'<small>Midiendo...</small>';line('line',hist);
+  $('kpis').innerHTML=kpi([[sum('online'),'Conectados'],[`${cnt('ACTIVE')} <small>de ${data.users.length}</small>`,'Usuarios activos'],[bytes(sum('today')),'Consumo hoy'],[bytes(sum('month')),'Últimos 30 días']]);columns('days',data.days);
+  const top=[...data.users].filter(x=>x.today).sort((a,b)=>b.today-a.today).slice(0,5);
+  $('topusers').innerHTML=top.map(x=>`<div style="margin:9px 0"><div class="split" style="font-size:14px"><span>${esc(x.name)}</span><b>${bytes(x.today)}</b></div><div class="bar" style="display:block;margin:4px 0"><i style="display:block"><u style="width:${x.today/top[0].today*100}%"></u></i></div></div>`).join('')||'<p class="dim" style="margin:0">Nadie ha usado datos hoy.</p>';
+  $('res').innerHTML=[['CPU',data.cpu],['RAM',data.ram],['Disco',data.disk]].map(([n,x])=>`<div class="bar"><span>${n}</span><i><u style="width:${+x}%"></u></i><b>${Math.round(x)}%</b></div>`).join('')}
+ if(view==='usuarios'){const q=$('find').value.trim().toLowerCase(),list=data.users.filter(u=>u.name.toLowerCase().includes(q));
+  $('users').innerHTML=list.map(u=>`<li><button class="row" data-u="${u.id}"><span><strong>${esc(u.name)}</strong><small class="dot ${esc(u.status)}">${NAMES[u.status]||esc(u.status)} · ${left(u.left)}</small></span><em>${u.online?spd(rates[u.id][0]+rates[u.id][1]):'Sin conexión'}<small>${bytes(u.today)} hoy</small></em></button></li>`).join('')||`<li class="dim" style="padding:18px 0">${q?'Nadie con ese nombre.':'Todavía no hay usuarios.'}</li>`}
+ if(view==='usuario')drawUser();
+ if(view==='alertas'){const on=window.Native.canNotify?.();$('ntext').textContent=on?'Notificaciones activas. Con la app cerrada, el teléfono revisa cada 15 minutos o más. Si no llegan, quita la restricción de batería a Vigía.':'Activa las notificaciones para enterarte con la app cerrada.';$('nbtn').hidden=on;
+  $('events').innerHTML=data.events.map(e=>`<li><div class="row"><span><strong>${esc(e.name)}</strong><small>${esc(e.text)}</small></span><em style="color:var(${e.notify?'--bad':'--dim'})">${e.count>1?num(e.count,0)+' veces':'1 vez'}<small>${date(e.at*1000)}</small></em></div></li>`).join('')||'<li class="dim" style="padding:18px 0">Sin alertas. Aquí verás los intentos bloqueados y las cuentas compartidas.</li>'}
+ if(view==='ajustes'){if(document.activeElement!==$('limit')){$('limit').innerHTML=[1,2,3,5,data.limit,0].filter((n,i,a)=>a.indexOf(n)===i).map(n=>`<option value="${n}">${n||'Sin límite'}</option>`).join('');$('limit').value=data.limit}
+  $('hide').checked=hidden();if(document.activeElement!==$('domain')&&!$('domain').dataset.edit)$('domain').value=data.address;
+  $('sinfo').innerHTML=rows([['Dirección IP',ip()],['Sistema',system],['Puerto SSH',data.ports.ssh],['Puerto HTTP',data.ports.http],['Puerto SSL',data.ports.ssl],['Versión de la app','1.1']]);$('forget').textContent=sure==='forget'?'Toca otra vez':'Cerrar sesión'}}
+function drawUser(){const u=data.users.find(x=>x.id===uid);if(!u)return;const r=rates[uid]||[0,0],[v,t]=speed(r[0]+r[1]);$('uname').textContent=u.name;
+ $('uspeed').innerHTML=!u.online?'<small>Sin conexión</small>':uhist[uid]?`${v} <small>${t}</small>`:'<small>Midiendo...</small>';line('uline',uhist[uid]||[]);
+ $('ukpis').innerHTML=kpi([[spd(r[0]),'Bajada'],[spd(r[1]),'Subida'],[bytes(u.today),'Consumo hoy'],[bytes(u.month),'Últimos 30 días']]);
+ if(usage?.id===uid)columns('udays',usage.days);
+ const al=data.events.filter(e=>e.name===u.name&&e.notify).length;
+ $('uinfo').innerHTML=rows([['Estado',NAMES[u.status]||u.status],[u.status==='EXPIRED'?'Venció':'Vence',date(u.expire)],['Tiempo',left(u.left)],['Dispositivos conectados',`${u.online} (${limit().toLowerCase()})`],['Alertas recientes',al]]);
+ const b=(a,x,c='')=>`<button class="${c}" data-a="${a}"${busy?' disabled':''}>${x}</button>`;
+ $('uacts').innerHTML=b('d30','Renovar 30 días','main')+b('d7','Renovar 7 días')+(u.status==='ACTIVE'?b('suspend','Suspender'):u.status==='SUSPENDED'?b('activate','Activar'):'')+b('reset','Nueva contraseña')+b('delete',sure==='delete'?'Toca otra vez':'Eliminar','bad')}
+async function loadUsage(){const id=uid;$('udays').innerHTML='';$('udaystip').textContent='';try{const d=await panel('usage',{id,tz:tz()});usage={id,days:d.days};if(view==='usuario')drawUser()}catch{}}
+function openUser(id){uid=id;goto('usuario');loadUsage()}
+function credentials(name,password,expire){const p=data.ports,a=address();$('ctext').textContent=`Servidor: ${a}\nUsuario: ${name}\nContraseña: ${password}\nVence: ${date(expire)}\nPuertos: SSH ${p.ssh}, HTTP ${p.http}, SSL ${p.ssl}\nDispositivos: ${limit()}\n\nPayload (puerto ${p.http}):\nGET / HTTP/1.1[crlf]Host: ${a}[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]`;$('cred').hidden=false;scrollTo(0,0)}
+function drawConsoles(){if(view!=='consola')return;$('consoles').innerHTML=!consoles?'':consoles.map(c=>`<div class="card"><h2>${esc(c.name||'PlayStation')}</h2><div class="big">${c.on?'Encendida':'En reposo'}</div><dl style="margin-top:12px">${rows([['Juego o app',c.game||(c.on?'Menú principal':'Ninguno')],['Modelo',c.type||'PS4'],['Versión del sistema',version(c.version)],['IP en tu casa',c.ip]])}</dl></div>`).join('')||'<div class="card">No encontré ninguna consola. Comprueba que esté encendida o en modo reposo, y en el mismo wifi que el celular.</div>'}
+const version=v=>/^\d{8}$/.test(v||'')?`${+v.slice(0,2)}.${v.slice(2,4)}`:v||'Sin dato';
+async function find(){try{consoles=await ask(id=>window.Native.findConsole(id,$('cip').value.trim()))}catch(e){say(e.message)}drawConsoles()}
 
-function card(title,name,password,expire){const p=data.ports;$('ctitle').textContent=title;
- $('ctext').textContent=`IP: ${host}\nUsuario: ${name}\nContraseña: ${password}\nVence: ${date(expire)}\nPuertos: SSH ${p.ssh}, HTTP ${p.http}, SSL ${p.ssl}\nConexiones: ${limit()}\n\nPayload (puerto ${p.http}):\nGET / HTTP/1.1[crlf]Host: ${host}[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]`;
- $('card').hidden=false;$('card').scrollIntoView({block:'center'})}
-
-async function act(text,work){if(busy)return;lock(true,text);try{await work()}catch(e){say(e.message);try{data=await panel('status')}catch{}}finally{lock(false);draw()}}
+// ---------- Acciones ----------
 $('login').onsubmit=e=>{e.preventDefault();if(!busy)enter({host:$('host').value,port:Number($('port').value)||0,password:$('password').value})};
-$('retry').onclick=()=>enter({});
-$('install').onclick=install;$('again').onclick=install;$('refresh').onclick=()=>refresh();
-async function forget(){await api('forget');data=null;host='';open=0;$('card').hidden=true;$('ctext').textContent='';$('host').value='';show('conectar');lock(false)}
-$('later').onclick=forget;
-$('forget').onclick=()=>{if(sure!=='forget'){sure='forget';$('forget').textContent='Toca otra vez para olvidar';return}sure='';$('forget').textContent='Olvidar este servidor';forget()};
-$('new').onsubmit=e=>{e.preventDefault();error('uerr');const name=$('name').value.trim().toLowerCase(),days=Number($('days').value);
- if(busy)return;lock(true,'Creando...');panel('create',{name,days}).then(async r=>{$('name').value='';data=await panel('status');const u=data.users.find(x=>x.name===r.name);open=u.id;draw();card('Datos para '+r.name+'. La contraseña no se volverá a mostrar.',r.name,r.password,u.expire)}).catch(x=>error('uerr',x.message)).finally(()=>{lock(false);draw()})};
-$('users').onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;const u=data.users.find(x=>x.id===+b.dataset.u),a=b.dataset.a;if(!u)return;
- if(a==='open'){open=open===u.id?0:u.id;sure='';return draw()}
- if(a==='delete'&&sure!=='delete'+u.id){sure='delete'+u.id;return draw()}
- sure='';act('Aplicando...',async()=>{
-  const r=a==='d7'||a==='d30'?await panel('renew',{id:u.id,days:a==='d7'?7:30}):await panel(a,{id:u.id});
-  data=await panel('status');draw();
-  if(a==='reset')card('Nueva contraseña de '+u.name+'. No se volverá a mostrar.',u.name,r.password,u.expire);
-  else say(a==='delete'?u.name+' eliminado':r.message)})};
-$('limit').onchange=e=>{const n=+e.target.value;act('Aplicando...',async()=>{await panel('limit',{limit:n});data=await panel('status');say('Límite cambiado')})};
-$('find').oninput=draw;
-$('copy').onclick=()=>{window.Native.copy($('ctext').textContent);say('Copiado')};
-$('share').onclick=()=>window.Native.share($('ctext').textContent);
-$('hide').onclick=()=>{$('card').hidden=true;$('ctext').textContent=''};
-addEventListener('hashchange',go);
-setInterval(()=>{if(!document.hidden&&!sure)refresh(true)},15000);
-(async()=>{go();const s=await api('saved');if(s.host){$('host').value=s.host;$('port').value=s.port;enter({})}})();
+$('retry').onclick=()=>enter({});$('goconsole').onclick=()=>goto('consola');$('cback').onclick=()=>goto('');
+$('install').onclick=$('again').onclick=install;$('refresh').onclick=()=>refresh();
+async function forget(){await api('forget');data=prev=null;host='';read=0;mem.set('read',0);$('host').value='';show('login');goto('')}
+$('later').onclick=forget;$('forget').onclick=()=>{if(sure==='forget')return forget();sure='forget';draw()};
+$('gonew').onclick=()=>{fail('uerr');goto('nuevo')};
+$('new').onsubmit=async e=>{e.preventDefault();if(busy)return;fail('uerr');lock(true);
+ try{const r=await panel('create',{name:$('name').value.trim().toLowerCase(),days:Number($('days2').value)});$('name').value='';take(await panel('status',{tz:tz()}));const u=data.users.find(x=>x.name===r.name);lock(false);uid=u.id;view='';history.replaceState(null,'','#usuario');route();loadUsage();credentials(r.name,r.password,u.expire)}
+ catch(x){fail('uerr',x.message)}finally{lock(false)}};
+$('users').onclick=e=>{const b=e.target.closest('button');if(b)openUser(+b.dataset.u)};
+$('uacts').onclick=e=>{const a=e.target.closest('button')?.dataset.a,u=data.users.find(x=>x.id===uid);if(!a||busy||!u)return;
+ if(a==='delete'&&sure!=='delete'){sure='delete';return drawUser()}
+ sure='';act(async()=>{const d={d7:7,d30:30}[a],r=await panel(d?'renew':a,d?{id:u.id,days:d}:{id:u.id});
+  if(a==='reset')credentials(u.name,r.password,u.expire);else say(a==='delete'?u.name+' eliminado':r.message);if(a==='delete')history.replaceState(null,'','#usuarios')})};
+$('limit').onchange=e=>{const n=+e.target.value;e.target.blur();act(async()=>{await panel('limit',{limit:n});say('Límite guardado')})};
+$('hide').onchange=e=>{mem.set('hide',e.target.checked?'1':'0');draw()};
+$('domain').oninput=()=>$('domain').dataset.edit=1;
+$('addr').onsubmit=e=>{e.preventDefault();fail('derr');act(async()=>{try{await panel('address',{host:$('domain').value});delete $('domain').dataset.edit;say('Dominio guardado')}catch(x){fail('derr',x.message)}})};
+$('find').oninput=draw;$('nbtn').onclick=()=>window.Native.askNotify();window.onNotify=()=>draw();
+$('copy').onclick=()=>{window.Native.copy($('ctext').textContent);say('Copiado')};$('share').onclick=()=>window.Native.share($('ctext').textContent);
+$('cform').onsubmit=async e=>{e.preventDefault();if(busy)return;lock(true);await find();lock(false)};
+addEventListener('hashchange',route);addEventListener('resize',()=>draw());
+setInterval(()=>{if(!document.hidden)refresh(true)},5000);
+setInterval(()=>{if(!document.hidden&&view==='consola'&&consoles?.length&&!busy)find()},20000);
+(async()=>{if(location.hash)history.replaceState(null,'','#');route();const s=await api('saved');if(s.host){$('host').value=s.host;$('port').value=s.port;enter({})}})();
 </script></body></html>

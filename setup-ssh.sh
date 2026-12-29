@@ -19,7 +19,7 @@ fail() { echo "❌ $1" >&2; exit 1; }
 command -v apt-get >/dev/null || fail "Solo funciona en Debian o Ubuntu"
 command -v sshd >/dev/null || fail "No está instalado el servidor OpenSSH"
 grep -Eqi '^\s*Include\s+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config ||
-    fail "/etc/ssh/sshd_config no carga sshd_config.d (necesitas Ubuntu 20.04+ o Debian 11+)"
+    fail "/etc/ssh/sshd_config no carga sshd_config.d (necesitas Ubuntu 22.04+ o Debian 12+)"
 
 echo "📚 Instalando paquetes..."
 if ! command -v nft >/dev/null || ! command -v openssl >/dev/null || ! command -v ss >/dev/null; then
@@ -86,23 +86,46 @@ cat > /etc/chomelo/firewall.nft <<EOF
 table inet chomelo
 delete table inet chomelo
 table inet chomelo {
+    # Consumo por usuario e intentos bloqueados: los lee monitor.py
+    set up { type uid; size 8192; flags dynamic; counter; }
+    set down { type mark; size 8192; flags dynamic; counter; }
+    set denied { type uid . inet_service; size 8192; flags dynamic,timeout; timeout 1h; counter; }
+    set denied_local { type uid . inet_service; size 8192; flags dynamic,timeout; timeout 1h; counter; }
+
+    chain deny {
+        tcp flags syn update @denied { meta skuid . tcp dport }
+        reject
+    }
+    chain deny_local {
+        tcp flags syn update @denied_local { meta skuid . tcp dport }
+        reject
+    }
     chain panel {
+        # La marca permite reconocer después las respuestas de cada usuario.
+        ct mark set meta skuid
         tcp dport 53 accept
         udp dport 53 accept
         # Servicios internos del VPS y redes privadas
-        oifname "lo" reject
-        ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } reject
-        ip6 daddr { fc00::/7, fe80::/10 } reject
-        tcp dport { $ALLOWED_PORTS } accept
-        reject
+        oifname "lo" jump deny_local
+        ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } jump deny_local
+        ip6 daddr { fc00::/7, fe80::/10 } jump deny_local
+        tcp dport != { $ALLOWED_PORTS } jump deny
+        meta l4proto != tcp reject
+        update @up { meta skuid }
     }
     chain output {
         type filter hook output priority 0; policy accept;
         # En positivo: el tráfico del propio kernel no tiene grupo y no debe entrar aquí.
         meta skgid $GID jump panel
     }
+    chain input {
+        type filter hook input priority 0; policy accept;
+        ct direction reply ct mark != 0 update @down { ct mark }
+    }
 }
 EOF
+nft -c -f /etc/chomelo/firewall.nft ||
+    fail "El cortafuegos no es compatible con este sistema: usa Ubuntu 22.04+ o Debian 12+"
 cat > /etc/systemd/system/chomelo-firewall.service <<EOF
 [Unit]
 Description=Cortafuegos de las cuentas de Chomelo

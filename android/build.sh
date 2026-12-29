@@ -27,7 +27,7 @@ cp assets/index.html build/assets/
 "$TOOLS/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A build/assets \
     -0 gz --java build/gen -o build/app.apk build/res.zip
 javac --release 11 -encoding UTF-8 -Xlint:-options -cp "$JAR:build/jsch.jar" \
-    -d build/classes java/com/chomelo/panel/*.java
+    -d build/classes java/com/chomelo/panel/*.java build/gen/com/chomelo/panel/R.java
 jar cf build/classes.jar -C build/classes .
 "$TOOLS/d8" --release --min-api 26 --lib "$JAR" --output build/dex build/classes.jar build/jsch.jar
 (cd build/dex && zip -q ../app.apk classes*.dex)

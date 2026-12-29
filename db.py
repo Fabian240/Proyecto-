@@ -21,6 +21,18 @@ CREATE TABLE users (
 """
 
 
+EXTRA = """
+CREATE TABLE IF NOT EXISTS traffic (
+    user_id INTEGER, hour INTEGER, down INTEGER, up INTEGER, PRIMARY KEY (user_id, hour)
+);
+CREATE TABLE IF NOT EXISTS meter (name TEXT PRIMARY KEY, value INTEGER);
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT, kind TEXT, port INTEGER, count INTEGER, first INTEGER, last INTEGER
+);
+"""
+
+
 class UserExists(Exception):
     pass
 
@@ -102,6 +114,7 @@ def connect(path):
             conn.execute(SCHEMA)
     elif "id" not in columns:
         _migrate(conn, path)
+    conn.executescript(EXTRA)
     return conn
 
 
@@ -170,6 +183,7 @@ def renew_user(user_id, expire):
 
 def delete_user(user_id):
     with conn:
+        conn.execute("DELETE FROM traffic WHERE user_id=?", (user_id,))
         conn.execute("DELETE FROM users WHERE id=?", (user_id,))
 
 
