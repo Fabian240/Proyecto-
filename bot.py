@@ -21,7 +21,15 @@ from telegram.ext import (
 
 import accounts
 import db
-from config import ADMIN_ID, BOT_TOKEN, SSH_ACCOUNTS, SSH_PORT
+from config import (
+    ADMIN_ID,
+    BOT_TOKEN,
+    HTTP_PORT,
+    MAX_CONNECTIONS,
+    SSH_ACCOUNTS,
+    SSH_PORT,
+    TLS_PORT,
+)
 from system import get_ip, get_stats
 from tasks import start_tasks, stop_tasks
 
@@ -64,37 +72,75 @@ async def admin_only(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # =====================
 def main_menu():
     return InlineKeyboardMarkup([
-        [button("📊 STATUS", "status")],
-        [button("👤 USERS", "users:0")],
-        [button("➕ CREATE USER", "create")],
-        [button("📡 ACTIVE", "active")],
-        [button("🔄 REFRESH", "menu")],
+        [button("📊 STATUS", "status"), button("📡 ACTIVE", "active")],
+        [button("👤 USERS", "users:0"), button("➕ CREATE USER", "create")],
+        [button("🗑 DELETE USER", "remove:0"), button("🔄 REFRESH", "menu")],
     ])
 
 
-def menu_screen():
-    return "🔥 SAAS HOSTING PANEL ONLINE", main_menu()
+def ports_text():
+    if not SSH_ACCOUNTS:
+        return ""
+    ports = [("SSH", SSH_PORT), ("HTTP", HTTP_PORT), ("SSL", TLS_PORT)]
+    return " · ".join(f"{name} {port}" for name, port in ports if port)
 
 
-def users_screen(page):
+def limit_text():
+    return f"{MAX_CONNECTIONS} por usuario" if MAX_CONNECTIONS > 0 else "sin límite"
+
+
+async def menu_screen():
+    s = await asyncio.to_thread(get_stats)
+    text = (
+        f"🔥 PANEL VPS\n\n🌐 IP: {s['ip']}\n⚙️ CPU: {s['cpu']}%\n"
+        f"🧠 RAM: {s['ram']}%\n💾 DISK: {s['disk']}%\n\n"
+        f"👤 USUARIOS: {db.count_users()}\n"
+        f"🟢 Activos: {db.count_users(db.ACTIVE)}\n"
+        f"⛔ Suspendidos: {db.count_users(db.SUSPENDED)}\n"
+        f"⌛ Vencidos: {db.count_users(db.EXPIRED)}\n"
+    )
+    if SSH_ACCOUNTS:
+        online = await asyncio.to_thread(accounts.connections)
+        text += (
+            f"📡 Conectados: {len(online)}\n\n"
+            f"🔌 PUERTOS: {ports_text()}\n🔒 CONEXIONES: {limit_text()}\n"
+        )
+    else:
+        text += "\n🔌 Cuentas SSH: sin activar (setup-ssh.sh)\n"
+    return f"{text}\n🕒 {db.now():%H:%M:%S} UTC", main_menu()
+
+
+async def active_screen():
+    text = f"📡 ACTIVE USERS: {db.count_users(db.ACTIVE)}"
+    if SSH_ACCOUNTS:
+        online = sorted((await asyncio.to_thread(accounts.connections)).items())
+        text += f"\n\n🔌 CONECTADOS AHORA: {len(online)}\n"
+        text += "\n".join(f"• {name} ({len(p)})" for name, p in online[:80])
+        if len(online) > 80:
+            text += f"\n... y {len(online) - 80} más"
+    return text, main_menu()
+
+
+def users_screen(page, listing="users", action="user"):
     total = db.count_users()
     pages = max(1, -(-total // PAGE_SIZE))
     page = min(page, pages - 1)
 
     keyboard = [
-        [button(f"{ICONS.get(u['status'], '❔')} {u['username']}", f"user:{u['id']}")]
+        [button(f"{ICONS.get(u['status'], '❔')} {u['username']}", f"{action}:{u['id']}")]
         for u in db.get_users(PAGE_SIZE, page * PAGE_SIZE)
     ]
     nav = []
     if page > 0:
-        nav.append(button("◀", f"users:{page - 1}"))
+        nav.append(button("◀", f"{listing}:{page - 1}"))
     if page < pages - 1:
-        nav.append(button("▶", f"users:{page + 1}"))
+        nav.append(button("▶", f"{listing}:{page + 1}"))
     if nav:
         keyboard.append(nav)
     keyboard.append([button("⬅ BACK", "menu")])
 
-    text = f"👤 USERS: {total}\nPágina {page + 1}/{pages}" if total else "👤 No hay usuarios"
+    title = "👤 USERS" if listing == "users" else "🗑 ELIGE A QUIÉN ELIMINAR"
+    text = f"{title}: {total}\nPágina {page + 1}/{pages}" if total else "👤 No hay usuarios"
     return text, InlineKeyboardMarkup(keyboard)
 
 
@@ -103,10 +149,26 @@ def ssh_line(username):
         return ""
     try:
         if accounts.exists(username):
-            return f"\n🔌 SSH: {get_ip()}:{SSH_PORT}"
+            count = len(accounts.connections().get(username, []))
+            return (f"\n🔌 PUERTOS: {ports_text()}"
+                    f"\n📡 CONECTADO: {count} ({limit_text()})")
         return "\n🔌 SSH: sin cuenta (pulsa NUEVA CONTRASEÑA para crearla)"
     except accounts.AccountError as e:
         return f"\n⚠️ SSH: {e}"
+
+
+def connection_help():
+    """Datos que el cliente copia en HTTP Injector."""
+    if not SSH_ACCOUNTS:
+        return ""
+    text = f"\n🔌 PUERTOS: {ports_text()}\n🔒 CONEXIONES: {limit_text()}"
+    if HTTP_PORT:
+        text += (
+            f"\n\n📲 PAYLOAD (puerto {HTTP_PORT}):\n"
+            f"GET / HTTP/1.1[crlf]Host: {get_ip()}[crlf]"
+            "Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]"
+        )
+    return text
 
 
 def user_screen(user, note=""):
@@ -225,7 +287,7 @@ async def show(query, text, keyboard=None):
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
-    text, keyboard = menu_screen()
+    text, keyboard = await menu_screen()
     await update.message.reply_text(text, reply_markup=keyboard)
     return ConversationHandler.END
 
@@ -236,21 +298,17 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     action, _, arg = q.data.partition(":")
 
-    if action == "status":
-        s = await asyncio.to_thread(get_stats)
-        screen = (
-            f"🖥 VPS STATUS\n\n🌐 IP: {s['ip']}\n⚙️ CPU: {s['cpu']}%\n"
-            f"🧠 RAM: {s['ram']}%\n💾 DISK: {s['disk']}%",
-            main_menu(),
-        )
-    elif action == "active":
-        screen = f"📡 ACTIVE USERS: {db.count_users(db.ACTIVE)}", main_menu()
+    page = int(arg) if arg.isdigit() else 0
+    if action == "active":
+        screen = await active_screen()
     elif action == "users":
-        screen = users_screen(int(arg) if arg.isdigit() else 0)
+        screen = users_screen(page)
+    elif action == "remove" or q.data == "delete":
+        screen = users_screen(page, "remove", "delete")
     elif arg.isdigit():
         screen = user_action(action, int(arg))
     else:
-        screen = menu_screen()
+        screen = await menu_screen()
 
     await show(q, *screen)
     return ConversationHandler.END
@@ -334,7 +392,8 @@ async def create_days(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await update.message.reply_text(
         f"✅ USER CREATED\n\n👤 USER: {username}\n🔑 PASS: {password}\n"
-        f"⏳ EXP: {days} días\n🌐 VPS IP: {get_ip()}{ssh_line(username)}\n\n"
+        f"⏳ EXP: {days} días (hasta {expire:%Y-%m-%d %H:%M} UTC)\n"
+        f"🌐 VPS IP: {get_ip()}{connection_help()}\n\n"
         "Guarda la contraseña: no se volverá a mostrar.",
         reply_markup=main_menu(),
     )

@@ -55,7 +55,8 @@ def create(monkeypatch, name="pepe"):
 
 def test_create_and_delete(monkeypatch, system):
     api = create(monkeypatch)
-    assert "SSH: 203.0.113.1:22" in api.texts[-1]
+    assert "SSH 22 · HTTP 80 · SSL 443" in api.texts[-1]
+    assert "Host: 203.0.113.1[crlf]" in api.texts[-1] and "1 por usuario" in api.texts[-1]
     assert (("chpasswd",), "pepe:buena1234\n") in system.commands
     # La contraseña nunca va en los argumentos, que cualquiera ve con "ps"
     assert not any("buena1234" in " ".join(args) for args, _ in system.commands)
@@ -137,3 +138,39 @@ def test_requires_root(monkeypatch, system):
     monkeypatch.setattr(os, "geteuid", lambda: 1000)
     with pytest.raises(SystemExit):
         accounts.check_setup()
+
+
+def test_connection_limit_keeps_newest(monkeypatch):
+    killed = []
+    processes = [types.SimpleNamespace(kill=lambda n=n: killed.append(n)) for n in range(3)]
+    monkeypatch.setattr(accounts, "connections", lambda: {"ana": processes, "eva": processes[:1]})
+    accounts.enforce_limit()
+    assert killed == [0, 1]
+    monkeypatch.setattr(accounts, "MAX_CONNECTIONS", 0)
+    accounts.enforce_limit()
+    assert killed == [0, 1]
+
+
+def test_every_menu_button_answers(monkeypatch, system):
+    create(monkeypatch)
+    monkeypatch.setattr(accounts, "connections", lambda: {"pepe": [1]})
+    data = [b.callback_data for row in bot.main_menu().inline_keyboard for b in row]
+    api = run(monkeypatch, *[("cb", d) for d in data])
+    assert len(data) == 6 and len(api.texts) == 6
+    assert "Conectados: 1" in api.texts[0] and "pepe (1)" in api.texts[1]
+    assert not any("Error" in text for text in api.texts)
+
+
+def test_connections_ignores_finished_and_foreign_processes(monkeypatch, system):
+    def process(created, gid=GID, name="sshd", status="sleeping"):
+        return types.SimpleNamespace(
+            gids=lambda: types.SimpleNamespace(real=gid),
+            uids=lambda: types.SimpleNamespace(real=2000),
+            name=lambda: name, status=lambda: status, create_time=lambda: created,
+        )
+
+    old, new = process(1), process(2, name="sshd-session")
+    others = [process(3, status="zombie"), process(4, gid=0), process(5, name="nologin")]
+    monkeypatch.setattr(accounts.psutil, "process_iter", lambda: [new, *others, old])
+    monkeypatch.setattr(pwd, "getpwuid", lambda _: types.SimpleNamespace(pw_name="ana"))
+    assert accounts.connections() == {"ana": [old, new]}

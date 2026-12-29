@@ -11,7 +11,9 @@ import subprocess
 import time
 from datetime import timedelta
 
-from config import SSH_ACCOUNTS
+import psutil
+
+from config import MAX_CONNECTIONS, SSH_ACCOUNTS
 
 GROUP = "chomelo"
 NOLOGIN = "/usr/sbin/nologin"
@@ -135,3 +137,33 @@ def delete(username):
             if attempt == 9:
                 raise
             time.sleep(0.2)
+
+
+def connections():
+    """Conexiones abiertas ahora: {usuario: [procesos, del más antiguo al más nuevo]}."""
+    gid = grp.getgrnam(GROUP).gr_gid
+    found = {}
+    # OpenSSH tiene un proceso por conexión que se ejecuta como el propio usuario.
+    for process in psutil.process_iter():
+        try:
+            if (process.gids().real == gid and process.name().startswith("sshd")
+                    and process.status() != psutil.STATUS_ZOMBIE):
+                name = pwd.getpwuid(process.uids().real).pw_name
+                found.setdefault(name, []).append(process)
+        except (psutil.Error, KeyError):
+            continue
+    for processes in found.values():
+        processes.sort(key=lambda p: p.create_time())
+    return found
+
+
+def enforce_limit():
+    """Deja las conexiones más nuevas, para que quien cambia de red pueda volver a entrar."""
+    if MAX_CONNECTIONS <= 0:
+        return
+    for processes in connections().values():
+        for process in processes[:-MAX_CONNECTIONS]:
+            try:
+                process.kill()
+            except psutil.Error:
+                pass

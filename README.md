@@ -59,12 +59,26 @@ Debian 11+, con el bot ya funcionando:
 ./setup-ssh.sh
 ```
 
-- Los usuarios nuevos reciben una cuenta en el puerto SSH del VPS. A los que ya
-  tenías se les crea al pulsar **NUEVA CONTRASEÑA**.
+- Los usuarios nuevos reciben una cuenta. A los que ya tenías se les crea al pulsar
+  **NUEVA CONTRASEÑA**.
 - Al suspender, vencer o borrar, la cuenta se bloquea y se cortan sus conexiones.
-- Las cuentas solo sirven para túneles: sin consola, sin archivos, sin acceso a los
-  servicios internos del VPS ni a los puertos de correo (25, 465 y 587).
+- **Una conexión por usuario** (`MAX_CONNECTIONS` en `.env`). Si entra un segundo
+  dispositivo se queda el más nuevo y se corta el anterior en unos segundos.
+- **Solo navegación:** se permiten los puertos web, de mensajería y de lectura de correo
+  (`ALLOWED_PORTS` en `setup-ssh.sh`). El resto se rechaza, incluidos los habituales de
+  torrent, minería y envío de correo. No es infalible: algo que use el puerto 443 parece
+  una web normal.
+- Las cuentas no dan consola ni acceso a los servicios internos del VPS.
 - El bot nunca toca cuentas que no haya creado él. Tu propio acceso no cambia.
+
+| Puerto | Modo en HTTP Injector |
+|---|---|
+| 22 (el de tu SSH) | SSH directo |
+| 80 | SSH + payload HTTP (el bot te da el payload) |
+| 443 | SSH + SSL/TLS (SNI), con o sin payload |
+
+Si el 80 o el 443 ya están ocupados por una web, usa 8080 u 8443. El panel muestra los
+puertos reales. El túnel SSH no transporta UDP: algunos juegos y llamadas no funcionarán.
 
 No cierres tu sesión SSH actual hasta comprobar que puedes abrir otra.
 

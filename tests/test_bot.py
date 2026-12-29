@@ -144,9 +144,9 @@ def test_screens_and_paging(monkeypatch):
         db.create_user(f"user{n:02}", "secreta123", in_days(5))
     api = run(monkeypatch, ("cb", "status"), ("cb", "active"), ("cb", "users:0"),
               ("cb", "users:2"), ("cb", "users:99"), ("cb", "delete"))
-    assert "203.0.113.1" in api.texts[0] and "20" in api.texts[1]
+    assert "203.0.113.1" in api.texts[0] and "USUARIOS: 20" in api.texts[0] and "20" in api.texts[1]
     assert "1/3" in api.texts[2] and "3/3" in api.texts[3] and "3/3" in api.texts[4]
-    assert "ONLINE" in api.texts[5]  # botón de un mensaje antiguo
+    assert "ELIMINAR" in api.texts[5]  # botón de un mensaje antiguo
 
 
 def test_refresh_twice_is_not_an_error(monkeypatch):

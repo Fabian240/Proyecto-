@@ -7,6 +7,7 @@ from config import ADMIN_ID, SSH_ACCOUNTS
 
 log = logging.getLogger(__name__)
 INTERVAL = 60  # segundos
+LIMIT_INTERVAL = 5
 
 
 async def check_expired(bot):
@@ -37,12 +38,24 @@ async def expiry_loop(bot):
         await asyncio.sleep(INTERVAL)
 
 
+async def limit_loop():
+    while True:
+        try:
+            await asyncio.to_thread(accounts.enforce_limit)
+        except Exception:
+            log.exception("Fallo al revisar conexiones")
+        await asyncio.sleep(LIMIT_INTERVAL)
+
+
 async def start_tasks(app):
-    app.bot_data["expiry_task"] = asyncio.create_task(expiry_loop(app.bot))
+    loops = [expiry_loop(app.bot)]
+    if SSH_ACCOUNTS:
+        loops.append(limit_loop())
+    app.bot_data["tasks"] = [asyncio.create_task(loop) for loop in loops]
 
 
 async def stop_tasks(app):
-    task = app.bot_data.pop("expiry_task", None)
-    if task:
+    running = app.bot_data.pop("tasks", [])
+    for task in running:
         task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+    await asyncio.gather(*running, return_exceptions=True)

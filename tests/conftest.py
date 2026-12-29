@@ -6,6 +6,9 @@ from pathlib import Path
 
 os.environ.update(
     SSH_ACCOUNTS="0",
+    HTTP_PORT="80",
+    TLS_PORT="443",
+    MAX_CONNECTIONS="1",
     TOKEN="1:FAKE",
     ADMIN_ID="111",
     API_KEY="clave",
