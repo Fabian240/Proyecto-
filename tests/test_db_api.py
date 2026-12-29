@@ -7,12 +7,13 @@ from fastapi.testclient import TestClient
 import api
 import config
 import db
+from conftest import in_days
 
 
 def test_duplicate_user():
-    db.create_user("ana", "secreta123", 5)
+    db.create_user("ana", "secreta123", in_days(5))
     with pytest.raises(db.UserExists):
-        db.create_user("Ana", "secreta123", 5)
+        db.create_user("Ana", "secreta123", in_days(5))
 
 
 def test_migrates_old_database(tmp_path):

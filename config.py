@@ -9,6 +9,8 @@ load_dotenv(BASE_DIR / ".env")
 BOT_TOKEN = os.getenv("TOKEN", "").strip()
 PUBLIC_IP = os.getenv("PUBLIC_IP", "").strip()
 API_KEY = os.getenv("API_KEY", "").strip()
+SSH_ACCOUNTS = os.getenv("SSH_ACCOUNTS", "").strip() == "1"
+SSH_PORT = os.getenv("SSH_PORT", "").strip() or "22"
 DB_PATH = os.getenv("DB_PATH", "").strip() or str(BASE_DIR / "saas.db")
 
 try:

@@ -2,7 +2,7 @@ import hashlib
 import os
 import secrets
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from config import DB_PATH
 
@@ -109,8 +109,7 @@ conn = connect(DB_PATH)
 
 
 # ---------- Usuarios ----------
-def create_user(username, password, days):
-    expire = now() + timedelta(days=days)
+def create_user(username, password, expire):
     try:
         with conn:
             conn.execute(
@@ -159,15 +158,13 @@ def set_password(user_id, password):
         )
 
 
-def renew_user(user_id, days):
-    """Suma días desde el vencimiento, o desde hoy si ya venció."""
+def renew_user(user_id, expire):
     user = get_user(user_id)
-    start = max(now(), datetime.fromisoformat(user["expire"]))
     status = ACTIVE if user["status"] == EXPIRED else user["status"]
     with conn:
         conn.execute(
             "UPDATE users SET expire=?, status=? WHERE id=?",
-            ((start + timedelta(days=days)).isoformat(), status, user_id),
+            (expire.isoformat(), status, user_id),
         )
 
 
@@ -176,14 +173,8 @@ def delete_user(user_id):
         conn.execute("DELETE FROM users WHERE id=?", (user_id,))
 
 
-def expire_users():
-    """Marca como vencidos los usuarios activos caducados y devuelve sus nombres."""
-    limit = now().isoformat()
-    rows = conn.execute(
-        "SELECT id, username FROM users WHERE status=? AND expire<=?", (ACTIVE, limit)
+def due_users():
+    """Usuarios activos cuyo plazo ya terminó."""
+    return conn.execute(
+        "SELECT * FROM users WHERE status=? AND expire<=?", (ACTIVE, now().isoformat())
     ).fetchall()
-    with conn:
-        conn.executemany(
-            "UPDATE users SET status=? WHERE id=?", [(EXPIRED, r["id"]) for r in rows]
-        )
-    return [r["username"] for r in rows]

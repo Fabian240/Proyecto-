@@ -1,9 +1,11 @@
 import os
 import sys
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 
 os.environ.update(
+    SSH_ACCOUNTS="0",
     TOKEN="1:FAKE",
     ADMIN_ID="111",
     API_KEY="clave",
@@ -15,6 +17,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pytest
 
 import db
+
+
+def in_days(days):
+    return db.now() + timedelta(days=days)
 
 
 @pytest.fixture(autouse=True)

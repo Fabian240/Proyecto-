@@ -9,6 +9,7 @@ from telegram.request import BaseRequest
 
 import bot
 import db
+from conftest import in_days
 import tasks
 
 ADMIN = 111
@@ -96,7 +97,7 @@ def test_create_flow(monkeypatch):
 
 
 def test_create_rejects_bad_input_and_continues(monkeypatch):
-    db.create_user("ana", "secreta123", 5)
+    db.create_user("ana", "secreta123", in_days(5))
     run(monkeypatch, ("cb", "create"), ("tx", "a b"), ("tx", "ANA"), ("tx", "pepe"),
         ("tx", "corta"), ("tx", "buena1234"), ("tx", "-5"), ("tx", "0"),
         ("tx", "99999"), ("tx", "hola"), ("tx", "7"))
@@ -112,7 +113,7 @@ def test_leaving_create_flow(monkeypatch, exit_step):
 
 @pytest.mark.parametrize("user,chat", [(999, "private"), (ADMIN, "group")])
 def test_unauthorized(monkeypatch, user, chat):
-    db.create_user("ana", "secreta123", 5)
+    db.create_user("ana", "secreta123", in_days(5))
     api = run(monkeypatch, ("tx", "/start"), ("cb", "users:0"),
               ("cb", f"confirm:{uid()}"), ("cb", "create"), ("tx", "pepe"),
               user=user, chat=chat)
@@ -121,7 +122,7 @@ def test_unauthorized(monkeypatch, user, chat):
 
 
 def test_user_actions(monkeypatch):
-    db.create_user("ana", "secreta123", 5)
+    db.create_user("ana", "secreta123", in_days(5))
     i = uid()
     before = db.get_user(i)
     run(monkeypatch, ("cb", f"suspend:{i}"))
@@ -140,7 +141,7 @@ def test_user_actions(monkeypatch):
 
 def test_screens_and_paging(monkeypatch):
     for n in range(20):
-        db.create_user(f"user{n:02}", "secreta123", 5)
+        db.create_user(f"user{n:02}", "secreta123", in_days(5))
     api = run(monkeypatch, ("cb", "status"), ("cb", "active"), ("cb", "users:0"),
               ("cb", "users:2"), ("cb", "users:99"), ("cb", "delete"))
     assert "203.0.113.1" in api.texts[0] and "20" in api.texts[1]
@@ -162,19 +163,19 @@ def test_expiry_notifies_once():
         async def send_message(self, chat, text):
             self.sent.append((chat, text))
 
-    db.create_user("ana", "secreta123", -1)
-    db.create_user("viva", "secreta123", 5)
+    db.create_user("ana", "secreta123", in_days(-1))
+    db.create_user("viva", "secreta123", in_days(5))
     for _ in range(2):
         asyncio.run(tasks.check_expired(Bot()))
     assert len(Bot.sent) == 1 and Bot.sent[0][0] == ADMIN
     assert "ana" in Bot.sent[0][1] and "viva" not in Bot.sent[0][1]
-    db.renew_user(uid(), 30)
+    db.renew_user(uid(), in_days(30))
     assert db.get_user(uid())["status"] == db.ACTIVE
 
 
 def test_activate_only_affects_that_user():
     for name in ("ana", "otro"):
-        db.create_user(name, "secreta123", -1)
+        db.create_user(name, "secreta123", in_days(-1))
     ana, otro = db.get_users()
     db.set_status(ana["id"], db.SUSPENDED)
     text, _ = bot.user_action("activate", ana["id"])

@@ -3,8 +3,8 @@
 Panel de Telegram para llevar el registro de usuarios de un VPS: crear, renovar,
 suspender y eliminar usuarios, con vencimiento automático y estado del servidor.
 
-> **Alcance:** el panel gestiona su propia base de datos. Todavía no crea ni
-> bloquea cuentas en el sistema (SSH, VPN, hosting...).
+> **Alcance:** por defecto solo lleva el registro en su base de datos. Si ejecutas
+> `setup-ssh.sh`, también crea, bloquea y borra cuentas SSH reales en el VPS.
 
 ## Instalación
 
@@ -49,6 +49,32 @@ queda el último. Antes se crea una copia `saas.db.<fecha>.bak`, que **contiene 
 contraseñas en claro**: bórrala cuando compruebes que todo está bien.
 
 Las siguientes veces basta con `./update.sh`.
+
+## Cuentas SSH reales (opcional)
+
+Para apps que se conectan por SSH, como HTTP Injector. Requiere Ubuntu 20.04+ o
+Debian 11+, con el bot ya funcionando:
+
+```bash
+./setup-ssh.sh
+```
+
+- Los usuarios nuevos reciben una cuenta en el puerto SSH del VPS. A los que ya
+  tenías se les crea al pulsar **NUEVA CONTRASEÑA**.
+- Al suspender, vencer o borrar, la cuenta se bloquea y se cortan sus conexiones.
+- Las cuentas solo sirven para túneles: sin consola, sin archivos, sin acceso a los
+  servicios internos del VPS ni a los puertos de correo (25, 465 y 587).
+- El bot nunca toca cuentas que no haya creado él. Tu propio acceso no cambia.
+
+No cierres tu sesión SSH actual hasta comprobar que puedes abrir otra.
+
+Para desactivarlo, bloquea o borra antes los usuarios desde el bot y luego:
+
+```bash
+sed -i 's/^SSH_ACCOUNTS=.*/SSH_ACCOUNTS=0/' .env && systemctl restart chomelo
+```
+
+Deja puestas la configuración de SSH y el cortafuegos mientras exista alguna cuenta.
 
 ## API (opcional)
 

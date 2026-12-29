@@ -3,7 +3,7 @@ import logging
 import re
 import secrets
 import string
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest
@@ -19,8 +19,9 @@ from telegram.ext import (
     filters,
 )
 
+import accounts
 import db
-from config import ADMIN_ID, BOT_TOKEN
+from config import ADMIN_ID, BOT_TOKEN, SSH_ACCOUNTS, SSH_PORT
 from system import get_ip, get_stats
 from tasks import start_tasks, stop_tasks
 
@@ -97,6 +98,17 @@ def users_screen(page):
     return text, InlineKeyboardMarkup(keyboard)
 
 
+def ssh_line(username):
+    if not SSH_ACCOUNTS:
+        return ""
+    try:
+        if accounts.exists(username):
+            return f"\n🔌 SSH: {get_ip()}:{SSH_PORT}"
+        return "\n🔌 SSH: sin cuenta (pulsa NUEVA CONTRASEÑA para crearla)"
+    except accounts.AccountError as e:
+        return f"\n⚠️ SSH: {e}"
+
+
 def user_screen(user, note=""):
     uid = user["id"]
     expire = datetime.fromisoformat(user["expire"])
@@ -107,6 +119,7 @@ def user_screen(user, note=""):
         f"👤 USER: {user['username']}\n"
         f"{ICONS.get(user['status'], '❔')} STATUS: {user['status']}\n"
         f"⏳ EXP: {expire:%Y-%m-%d %H:%M} UTC ({days} días)"
+        f"{ssh_line(user['username'])}"
     )
     keyboard = [[button(f"⏳ RENOVAR +{RENEW_DAYS} DÍAS", f"renew:{uid}")]]
     if user["status"] == db.ACTIVE:
@@ -121,40 +134,80 @@ def user_screen(user, note=""):
     return text, InlineKeyboardMarkup(keyboard)
 
 
+def expiry_of(user):
+    return datetime.fromisoformat(user["expire"])
+
+
+def suspend(user):
+    if SSH_ACCOUNTS:
+        accounts.disable(user["username"])
+    db.set_status(user["id"], db.SUSPENDED)
+    return "⛔ Usuario suspendido"
+
+
+def activate(user):
+    # Si venció mientras estaba suspendido, no debe quedar activo.
+    if expiry_of(user) <= db.now():
+        db.set_status(user["id"], db.EXPIRED)
+        return "⌛ Ya venció: renuévalo para activarlo"
+    if SSH_ACCOUNTS:
+        accounts.enable(user["username"], expiry_of(user))
+    db.set_status(user["id"], db.ACTIVE)
+    return "✅ Usuario activado"
+
+
+def renew(user):
+    # Suma días desde el vencimiento, o desde hoy si ya venció.
+    expire = max(db.now(), expiry_of(user)) + timedelta(days=RENEW_DAYS)
+    if SSH_ACCOUNTS and user["status"] != db.SUSPENDED:
+        accounts.enable(user["username"], expire)
+    db.renew_user(user["id"], expire)
+    return f"✅ Renovado {RENEW_DAYS} días"
+
+
+def reset(user):
+    name, password = user["username"], gen_pass()
+    if SSH_ACCOUNTS:
+        if accounts.exists(name):
+            accounts.set_password(name, password)
+        else:
+            # Usuario anterior a las cuentas SSH
+            accounts.create(name, password, expiry_of(user))
+            if user["status"] != db.ACTIVE:
+                accounts.disable(name)
+    db.set_password(user["id"], password)
+    return f"🔑 NUEVA CONTRASEÑA: {password}\nGuárdala: no se volverá a mostrar."
+
+
+def remove(user):
+    # Una cuenta ajena al panel nunca se toca, pero su ficha sí se puede quitar.
+    if SSH_ACCOUNTS and accounts.is_managed(user["username"]):
+        accounts.delete(user["username"])
+    db.delete_user(user["id"])
+
+
+ACTIONS = {"suspend": suspend, "activate": activate, "renew": renew, "reset": reset}
+
+
 def user_action(action, uid):
     user = db.get_user(uid)
     if user is None:
         text, keyboard = users_screen(0)
         return f"⚠️ Ese usuario ya no existe\n\n{text}", keyboard
-
-    note = ""
     if action == "delete":
         return f"🗑 ¿Eliminar a {user['username']}?", InlineKeyboardMarkup([
             [button("✅ SÍ, ELIMINAR", f"confirm:{uid}")],
             [button("⬅ NO", f"user:{uid}")],
         ])
-    if action == "confirm":
-        db.delete_user(uid)
-        text, keyboard = users_screen(0)
-        return f"🗑 {user['username']} eliminado\n\n{text}", keyboard
-    if action == "suspend":
-        db.set_status(uid, db.SUSPENDED)
-        note = "⛔ Usuario suspendido"
-    elif action == "activate":
-        # Si venció mientras estaba suspendido, no debe quedar activo.
-        if datetime.fromisoformat(user["expire"]) <= db.now():
-            db.set_status(uid, db.EXPIRED)
-            note = "⌛ Ya venció: renuévalo para activarlo"
-        else:
-            db.set_status(uid, db.ACTIVE)
-            note = "✅ Usuario activado"
-    elif action == "renew":
-        db.renew_user(uid, RENEW_DAYS)
-        note = f"✅ Renovado {RENEW_DAYS} días"
-    elif action == "reset":
-        password = gen_pass()
-        db.set_password(uid, password)
-        note = f"🔑 NUEVA CONTRASEÑA: {password}\nGuárdala: no se volverá a mostrar."
+    try:
+        if action == "confirm":
+            remove(user)
+            text, keyboard = users_screen(0)
+            return f"🗑 {user['username']} eliminado\n\n{text}", keyboard
+        note = ACTIONS[action](user) if action in ACTIONS else ""
+    except accounts.AccountError as e:
+        log.warning("Acción %s sobre %s: %s", action, user["username"], e)
+        note = f"❌ No se pudo completar: {e}"
     return user_screen(db.get_user(uid), note)
 
 
@@ -223,6 +276,12 @@ async def create_username(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if db.user_exists(username):
         await update.message.reply_text("❌ Ese usuario ya existe. Envía otro:")
         return USERNAME
+    if SSH_ACCOUNTS:
+        try:
+            accounts.check_name(username)
+        except accounts.AccountError as e:
+            await update.message.reply_text(f"❌ {e}. Envía otro:")
+            return USERNAME
 
     context.user_data["username"] = username
     await update.message.reply_text("🔑 PASSWORD (o escribe AUTO):")
@@ -254,17 +313,28 @@ async def create_days(update: Update, context: ContextTypes.DEFAULT_TYPE):
     username = context.user_data["username"]
     password = context.user_data["password"]
     context.user_data.clear()
+    expire = db.now() + timedelta(days=days)
     try:
-        db.create_user(username, password, days)
-    except db.UserExists:
+        if SSH_ACCOUNTS:
+            accounts.create(username, password, expire)
+        try:
+            db.create_user(username, password, expire)
+        except Exception:
+            # No dejar una cuenta SSH que el panel no conoce.
+            if SSH_ACCOUNTS:
+                accounts.delete(username)
+            raise
+    except (accounts.AccountError, db.UserExists) as e:
+        log.warning("No se pudo crear a %s: %s", username, e)
+        reason = "ya existe" if isinstance(e, db.UserExists) else e
         await update.message.reply_text(
-            "❌ Ese usuario ya existe.", reply_markup=main_menu()
+            f"❌ No se pudo crear {username}: {reason}", reply_markup=main_menu()
         )
         return ConversationHandler.END
 
     await update.message.reply_text(
         f"✅ USER CREATED\n\n👤 USER: {username}\n🔑 PASS: {password}\n"
-        f"⏳ EXP: {days} días\n🌐 VPS IP: {get_ip()}\n\n"
+        f"⏳ EXP: {days} días\n🌐 VPS IP: {get_ip()}{ssh_line(username)}\n\n"
         "Guarda la contraseña: no se volverá a mostrar.",
         reply_markup=main_menu(),
     )
