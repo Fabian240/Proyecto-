@@ -11,10 +11,13 @@ suspender y eliminar usuarios, con vencimiento automático y estado del servidor
 La app instala y administra el servidor sola, por SSH y sin Telegram:
 
 1. Crea un droplet con **Ubuntu 24.04** y contraseña de root.
-2. Abre la app, escribe la IP y la contraseña, y toca **Iniciar sesión** e **Instalar**.
+2. Abre la app y crea tu perfil con usuario y contraseña.
+3. Toca **Agregar servidor**, escribe la IP y la contraseña, y toca **Instalar**.
 
-Guarda la contraseña cifrada en el teléfono y recuerda la identidad del servidor para
-detectar suplantaciones. En el servidor todo queda en `/opt/chomelo`.
+El perfil guarda todos tus servidores, cifrados en el teléfono. Se abre con contraseña o
+huella y se bloquea solo tras un minuto fuera de la app. La copia de seguridad es un
+archivo cifrado con tu contraseña: si la olvidas, nadie puede abrirlo. La app recuerda
+la identidad de cada servidor para detectar suplantaciones. En el servidor todo queda en `/opt/chomelo`.
 
 Qué muestra:
 
@@ -23,6 +26,7 @@ Qué muestra:
 - **Alertas** por intentos en puertos de torrent, minería, correo o servicios internos, y
   por cuentas compartidas. Se detectan por el puerto, así que son una pista, no una prueba.
   Con la app cerrada, Android revisa cada 15 minutos como mínimo.
+  También avisa si un servidor no responde en dos revisiones seguidas.
 - **Dominio propio** para dar a los clientes en lugar de la IP. No la oculta del todo: un
   dominio siempre se puede traducir a su IP.
 - **PS4** en el mismo wifi: encendida o en reposo, y juego abierto. La consola no comparte

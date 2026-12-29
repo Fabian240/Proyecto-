@@ -171,7 +171,7 @@ final class Ssh {
         }
         if (text.contains("HostKey")) {
             return new Failure("hostkey", "Este servidor no es el mismo de antes. Si creaste otro "
-                    + "droplet con la misma IP, olvida el servidor y vuelve a conectarlo. "
+                    + "droplet con la misma IP, quítalo de tu perfil y agrégalo otra vez. "
                     + "Si no, no sigas: alguien podría estar suplantándolo.");
         }
         return new Failure("network", "No se pudo conectar: " + text);

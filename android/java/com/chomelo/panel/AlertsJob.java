@@ -42,9 +42,9 @@ public class AlertsJob extends JobService {
         return context.getSharedPreferences("alerts", MODE_PRIVATE);
     }
 
-    /** Última alerta que ya vio el usuario, en la app o como notificación. */
-    static void seen(Context context, long id) {
-        preferences(context).edit().putLong("seen", id).apply();
+    /** Última alerta de ese servidor que ya vio el usuario, en la app o como notificación. */
+    static void seen(Context context, int server, long id) {
+        preferences(context).edit().putLong("seen" + server, id).putInt("down" + server, 0).apply();
     }
 
     @Override
@@ -68,42 +68,68 @@ public class AlertsJob extends JobService {
     }
 
     private void check() throws Exception {
-        long seen = preferences(this).getLong("seen", -1);
-        if (seen < 0) return; // todavía no se ha abierto el panel
         Api api = new Api(new Vault(this), new byte[0], "");
+        api.openForAlerts();
         try {
-            if (!new JSONObject(api.call("connect", "{}")).getBoolean("ok")) return;
-            JSONObject answer = new JSONObject(api.call("panel",
-                    "{\"command\":\"events\",\"data\":{\"after\":" + seen + "}}"));
-            if (!answer.getBoolean("ok")) return;
-            show(answer.getJSONObject("data").getJSONArray("events"));
-            seen(this, answer.getJSONObject("data").getLong("last"));
+            JSONArray servers = new JSONObject(api.call("servers", "{}")).getJSONArray("data");
+            for (int i = 0; i < servers.length() && !Thread.interrupted(); i++) {
+                check(api, servers.getJSONObject(i), servers.length() > 1);
+            }
         } finally {
             api.close();
         }
     }
 
-    void show(JSONArray events) throws Exception {
+    private void check(Api api, JSONObject server, boolean several) throws Exception {
+        int id = server.getInt("id");
+        long seen = preferences(this).getLong("seen" + id, -1);
+        if (seen < 0) return; // todavía no se ha abierto su panel
+        JSONObject connected = new JSONObject(api.call("connect", "{\"id\":" + id + "}"));
+        if (!connected.getBoolean("ok")) {
+            if (connected.getString("code").equals("network")) down(id, server.getString("name"));
+            return;
+        }
+        preferences(this).edit().putInt("down" + id, 0).apply();
+        JSONObject answer = new JSONObject(api.call("panel", "{\"server\":" + id
+                + ",\"command\":\"events\",\"data\":{\"after\":" + seen + "}}"));
+        if (!answer.getBoolean("ok")) return;
+        show(id, several ? " en " + server.getString("name") : "",
+                answer.getJSONObject("data").getJSONArray("events"));
+        seen(this, id, answer.getJSONObject("data").getLong("last"));
+    }
+
+    /** Avisa una sola vez, a la segunda revisión seguida sin respuesta. */
+    void down(int server, String name) {
+        int times = preferences(this).getInt("down" + server, 0) + 1;
+        preferences(this).edit().putInt("down" + server, times).apply();
+        if (times == 2) notify(server, 0, name, "El servidor no responde. Revisa si está encendido.");
+    }
+
+    void show(int server, String where, JSONArray events) throws Exception {
+        int shown = 0;
+        for (int i = 0; i < events.length() && shown < 5; i++) {
+            JSONObject event = events.getJSONObject(i);
+            if (!event.getBoolean("notify")) continue;
+            notify(server, event.getInt("id"), event.getString("name") + where, event.getString("text"));
+            shown++;
+        }
+    }
+
+    private void notify(int server, int id, String title, String text) {
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,
                 getString(R.string.alerts), NotificationManager.IMPORTANCE_HIGH));
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        int shown = 0;
-        for (int i = 0; i < events.length() && shown < 5; i++) {
-            JSONObject event = events.getJSONObject(i);
-            if (!event.getBoolean("notify")) continue;
-            String text = event.getString("text");
-            manager.notify(event.getInt("id"), new Notification.Builder(this, CHANNEL)
-                    .setSmallIcon(R.drawable.bell)
-                    .setColor(getColor(R.color.brand))
-                    .setContentTitle(event.getString("name"))
-                    .setContentText(text)
-                    .setStyle(new Notification.BigTextStyle().bigText(text))
-                    .setContentIntent(open)
-                    .setAutoCancel(true)
-                    .build());
-            shown++;
-        }
+        manager.notify("server" + server, id, new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.bell)
+                .setColor(getColor(R.color.brand))
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build());
     }
 }

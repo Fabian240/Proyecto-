@@ -10,7 +10,7 @@ import org.json.JSONObject;
 public class Harness {
     public static void main(String[] a) throws Exception {
         Path dir = Paths.get(a[0]);
-        String[] saved = {null};
+        String[] saved = {a.length > 2 ? a[2] : null};
         Api api = new Api(new Api.Store() {
             public String load() { return saved[0]; }
             public void save(String text) { saved[0] = text; }
@@ -21,6 +21,9 @@ public class Harness {
             JSONObject q = new JSONObject(new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             byte[] r;
             try {
+                if (q.getString("op").equals("finger")) api.fingerprint(q.getString("args").equals("true"));
+                if (q.getString("op").equals("nofinger")) api.forgetFingerprint();
+                if (q.getString("op").endsWith("finger")) q.put("op", "session").put("args", "{}");
                 r = (q.getString("op").equals("ps4")
                         ? new JSONObject().put("ok", true).put("data", Console.find(q.getString("args"), 9987, 400)).toString()
                         : api.call(q.getString("op"), q.getString("args"))).getBytes(StandardCharsets.UTF_8);
@@ -31,6 +34,7 @@ public class Harness {
             x.getResponseBody().write(r);
             x.close();
         });
+        http.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(6));
         http.start();
     }
 }
