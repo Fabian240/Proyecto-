@@ -141,9 +141,13 @@ def user_action(action, uid):
         db.set_status(uid, db.SUSPENDED)
         note = "⛔ Usuario suspendido"
     elif action == "activate":
-        db.set_status(uid, db.ACTIVE)
-        db.expire_users()  # si ya había vencido, no debe quedar activo
-        note = "✅ Usuario actualizado"
+        # Si venció mientras estaba suspendido, no debe quedar activo.
+        if datetime.fromisoformat(user["expire"]) <= db.now():
+            db.set_status(uid, db.EXPIRED)
+            note = "⌛ Ya venció: renuévalo para activarlo"
+        else:
+            db.set_status(uid, db.ACTIVE)
+            note = "✅ Usuario activado"
     elif action == "renew":
         db.renew_user(uid, RENEW_DAYS)
         note = f"✅ Renovado {RENEW_DAYS} días"

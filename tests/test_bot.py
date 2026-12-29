@@ -170,3 +170,15 @@ def test_expiry_notifies_once():
     assert "ana" in Bot.sent[0][1] and "viva" not in Bot.sent[0][1]
     db.renew_user(uid(), 30)
     assert db.get_user(uid())["status"] == db.ACTIVE
+
+
+def test_activate_only_affects_that_user():
+    for name in ("ana", "otro"):
+        db.create_user(name, "secreta123", -1)
+    ana, otro = db.get_users()
+    db.set_status(ana["id"], db.SUSPENDED)
+    text, _ = bot.user_action("activate", ana["id"])
+    assert "renuévalo" in text
+    assert db.get_user(ana["id"])["status"] == db.EXPIRED
+    # "otro" lo debe vencer la tarea periódica, que es la que avisa al admin
+    assert db.get_user(otro["id"])["status"] == db.ACTIVE
