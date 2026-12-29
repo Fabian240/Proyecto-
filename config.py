@@ -23,14 +23,11 @@ except ValueError:
 
 
 def check_bot_config():
-    """Detiene el arranque con un mensaje claro si falta configuración."""
-    missing = []
-    if not BOT_TOKEN:
-        missing.append("TOKEN")
-    if ADMIN_ID <= 0:
-        missing.append("ADMIN_ID (numérico)")
-    if missing:
+    """Detiene el arranque con un mensaje claro si la configuración no sirve."""
+    if BOT_TOKEN and ADMIN_ID <= 0:
+        raise SystemExit(f"Falta ADMIN_ID (numérico) en {BASE_DIR / '.env'}")
+    if not BOT_TOKEN and not SSH_ACCOUNTS:
         raise SystemExit(
-            f"Falta configurar en {BASE_DIR / '.env'}: {', '.join(missing)}. "
-            "Usa .env.example como plantilla."
+            f"No hay nada que hacer: pon TOKEN y ADMIN_ID en {BASE_DIR / '.env'} para usar "
+            "el bot, o ejecuta setup-ssh.sh para usar la app."
         )

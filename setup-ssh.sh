@@ -23,8 +23,8 @@ grep -Eqi '^\s*Include\s+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config 
 
 echo "📚 Instalando paquetes..."
 if ! command -v nft >/dev/null || ! command -v openssl >/dev/null || ! command -v ss >/dev/null; then
-    apt-get update -q
-    apt-get install -y -q nftables openssl iproute2
+    apt-get -o DPkg::Lock::Timeout=300 update -q
+    apt-get -o DPkg::Lock::Timeout=300 install -y -q nftables openssl iproute2
 fi
 
 getent group "$GROUP" >/dev/null || groupadd --system "$GROUP"

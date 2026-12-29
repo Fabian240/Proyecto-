@@ -1,10 +1,32 @@
 # Chomelo
 
-Panel de Telegram para llevar el registro de usuarios de un VPS: crear, renovar,
+Panel para llevar el registro de usuarios de un VPS: crear, renovar,
 suspender y eliminar usuarios, con vencimiento automático y estado del servidor.
 
 > **Alcance:** por defecto solo lleva el registro en su base de datos. Si ejecutas
 > `setup-ssh.sh`, también crea, bloquea y borra cuentas SSH reales en el VPS.
+
+## App de Android (la forma más fácil)
+
+La app instala y administra el servidor sola, por SSH y sin Telegram:
+
+1. Crea un droplet con **Ubuntu 24.04** y contraseña de root.
+2. Abre la app, escribe la IP y la contraseña, y toca **Conectar** e **Instalar**.
+
+Guarda la contraseña cifrada en el teléfono y recuerda la identidad del servidor para
+detectar suplantaciones. En el servidor todo queda en `/opt/chomelo`.
+
+Para compilarla hace falta el SDK de Android (plataforma 34 y build-tools 35.0.0):
+
+```bash
+KEYSTORE_PASSWORD=... android/build.sh RUTA_SDK clave.jks mi-servidor.apk
+```
+
+Usa la misma clave en cada versión: Android no deja actualizar una app firmada con otra.
+La pantalla está en `android/assets/index.html`, y las órdenes del servidor, en `panel.py`.
+
+El resto de este documento es para la instalación manual con el bot de Telegram.
+No mezcles las dos en el mismo servidor.
 
 ## Instalación
 

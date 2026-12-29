@@ -22,6 +22,10 @@ async def check_expired(bot):
                 continue
         db.set_status(user["id"], db.EXPIRED)
         names.append(user["username"])
+    if bot is None:
+        for name in names:
+            log.info("Usuario vencido: %s", name)
+        return
     # En bloques, para no superar el límite de longitud de Telegram.
     for i in range(0, len(names), 50):
         await bot.send_message(
@@ -47,11 +51,18 @@ async def limit_loop():
         await asyncio.sleep(LIMIT_INTERVAL)
 
 
+def loops(bot):
+    return [expiry_loop(bot)] + ([limit_loop()] if SSH_ACCOUNTS else [])
+
+
+async def run_without_bot():
+    """Servidor manejado solo desde la app: vence usuarios y limita conexiones."""
+    log.info("Sin TOKEN de Telegram: el panel se maneja desde la app")
+    await asyncio.gather(*loops(None))
+
+
 async def start_tasks(app):
-    loops = [expiry_loop(app.bot)]
-    if SSH_ACCOUNTS:
-        loops.append(limit_loop())
-    app.bot_data["tasks"] = [asyncio.create_task(loop) for loop in loops]
+    app.bot_data["tasks"] = [asyncio.create_task(loop) for loop in loops(app.bot)]
 
 
 async def stop_tasks(app):

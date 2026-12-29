@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mi servidor</string>
+    <color name="amber">#FFB400</color>
+    <style name="App" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/amber</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

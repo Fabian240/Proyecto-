@@ -10,6 +10,7 @@ import pytest
 import accounts
 import bot
 import db
+import service
 import tasks
 from conftest import in_days
 from test_bot import run, uid
@@ -44,7 +45,7 @@ def system(monkeypatch):
     monkeypatch.setattr(grp, "getgrnam", getgrnam)
     monkeypatch.setattr(accounts.subprocess, "run", run_command)
     monkeypatch.setattr(accounts.time, "sleep", lambda _: None)
-    for module in (accounts, bot, tasks):
+    for module in (accounts, bot, service, tasks):
         monkeypatch.setattr(module, "SSH_ACCOUNTS", True)
     return fake
 

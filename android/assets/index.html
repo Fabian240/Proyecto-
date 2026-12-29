@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline'">
+<title>Mi servidor</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#0b0d10,#f3f5f8);--soft:light-dark(#f1f1ee,#1b2028);--dim:light-dark(#555b63,#aab2bd);--off:light-dark(#d3d5d8,#3a414c);--red:light-dark(#d81b16,#ff6b64);--blue:light-dark(#0a5cff,#6b9dff);--green:light-dark(#007f47,#35c98a);--amber:#ffb400}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding:16px 0 90px}
+body{-webkit-tap-highlight-color:transparent;margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;overflow-x:clip;padding-bottom:88px}
+main{max-width:640px;margin:auto;padding:0 16px}
+header{background:var(--amber);color:#0b0d10}
+header div{max-width:640px;margin:auto;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:22px;line-height:1.1;margin:0;font-weight:800}
+header p{margin:2px 0 0;font-size:14px}
+h2{font-size:32px;line-height:1.05;font-weight:800;margin:26px 0 8px}
+h3{font-size:19px;line-height:1.2;margin:28px 0 8px;font-weight:800}
+p{margin:0 0 12px}.dim{color:var(--dim);font-size:15px}
+button,input,select{font:inherit;color:inherit;min-height:46px;border-radius:10px}
+button{border:0;background:var(--soft);padding:8px 14px;font-weight:600;cursor:pointer}
+button.main{background:var(--ink);color:var(--bg)}
+button.bad{color:var(--red)}
+header button{background:#0b0d10;color:#fff;flex:none}
+input,select{width:100%;border:2px solid var(--off);background:var(--bg);padding:8px 12px;font-size:16px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+label{display:block;font-weight:600;font-size:15px}
+form{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:10px;align-items:end}
+form button{grid-column:1/-1}
+#map{display:block;width:100%;height:auto;margin-top:12px}
+#map text{fill:var(--ink);font:600 14px system-ui,sans-serif}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 4px}
+.nums b{display:block;font-size:28px;line-height:1.1;font-weight:800}.nums span{font-size:13px;color:var(--dim)}
+.bar{display:grid;grid-template-columns:48px 1fr 48px;gap:10px;align-items:center;font-size:15px;margin:8px 0}
+.bar i{height:12px;border-radius:6px;background:var(--off);overflow:hidden}
+.bar u{display:block;height:100%;background:var(--blue);transition:width .4s}.bar b{text-align:right}
+ul,ol{list-style:none;padding:0;margin:0}
+#users>li{border-top:2px solid var(--off);padding:4px 0}
+.row{width:100%;background:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;text-align:left}
+.row strong{font-size:18px;overflow-wrap:anywhere}.row small{display:block;font-weight:400;font-size:14px;color:var(--dim)}
+.tag{flex:none;font-size:14px;font-weight:800}.on{color:var(--green)}.sus{color:var(--red)}.exp{color:var(--dim)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 14px}
+.dev{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;font-size:15px}
+#tests{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#tests button{text-align:left;line-height:1.25}#tests small{display:block;font-weight:400;color:var(--dim);font-size:13px}
+.result{border-radius:10px;padding:12px 14px;background:var(--soft);margin:12px 0}
+.set{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:12px;align-items:center;margin:10px 0}
+#goals li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;position:relative;padding-bottom:20px}
+#goals li::before{content:"";position:absolute;left:14px;top:18px;bottom:-14px;width:6px;background:var(--off)}
+#goals li:last-child::before{display:none}
+#goals svg{position:relative;width:34px;height:34px}#goals p{margin:2px 0 0;font-size:15px}
+#goals strong{font-size:17px}#goals .ok::before{background:var(--blue)}
+#log li{border-top:1px solid var(--off);padding:10px 0;font-size:15px}
+code{display:block;margin-top:4px;font:13px/1.45 ui-monospace,Menlo,monospace;color:var(--dim);overflow-wrap:anywhere}
+nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:2px solid var(--ink);z-index:2}
+nav div{max-width:640px;margin:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+nav a{padding:9px 2px 11px;text-align:center;color:var(--dim);text-decoration:none;font-weight:600;font-size:14px}
+nav svg{display:block;margin:0 auto 2px;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+nav a[aria-current]{color:var(--ink);box-shadow:inset 0 5px var(--amber)}
+#msg{position:fixed;left:16px;right:16px;bottom:88px;max-width:608px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:3;font-size:15px}
+#msg button{background:none;color:inherit;text-decoration:underline;flex:none}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+main>section{padding-bottom:12px}
+form.one{grid-template-columns:minmax(0,1fr)}form.one button{margin-top:6px}
+button:disabled{opacity:.5}
+ol.steps{list-style:decimal;padding-left:22px}ol.steps li{margin:6px 0}
+#ilog{background:#0b0d10;color:#e8ebef;border-radius:10px;padding:12px;font:13px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:46vh;overflow:auto;min-height:90px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0 0 12px}dt{color:var(--dim)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+#card{border:3px solid var(--ink);border-radius:12px;padding:14px;margin:18px 0}
+#card pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 ui-monospace,monospace;margin:8px 0 12px;user-select:text;-webkit-user-select:text}
+</style></head><body>
+<header><div><div style="padding:0;margin:0;display:block"><h1>Mi servidor</h1><p id="sub">Sin conectar</p></div><button id="refresh" hidden>Actualizar</button></div></header>
+<main>
+<section id="v-conectar" hidden>
+<h2>Conecta tu droplet</h2>
+<form id="login" class="one">
+<label>IP del servidor<input id="host" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="203.0.113.10"></label>
+<label>Contraseña de root<input id="password" type="password" autocomplete="off"></label>
+<label>Puerto SSH<input id="port" type="number" inputmode="numeric" value="22" min="1" max="65535"></label>
+<button class="main">Conectar</button></form>
+<p class="error" id="lerr" role="alert" style="color:var(--red);margin-top:12px" hidden></p>
+<button id="retry" hidden>Reintentar con los datos guardados</button>
+<h3>Cómo crear el droplet</h3>
+<ol class="steps"><li>En DigitalOcean toca Create y luego Droplets.</li><li>Elige Ubuntu 24.04 y el plan básico con 1 GB de RAM.</li><li>En Authentication elige Password y pon una contraseña larga.</li><li>Cuando tenga IP, escríbela aquí.</li></ol>
+<p class="dim">La contraseña se guarda cifrada en este teléfono y solo se usa para entrar en tu servidor.</p>
+</section>
+<section id="v-instalar" hidden>
+<h2 id="ititle"></h2><p id="itext"></p>
+<button class="main" id="install" style="width:100%"></button>
+<pre id="ilog" hidden></pre>
+<p style="margin-top:16px"><button id="later">Usar otro servidor</button></p>
+</section>
+<section id="v-servidor" hidden>
+<svg id="map" viewBox="0 0 360 236" role="img" aria-label="Usuarios conectados al servidor"></svg>
+<div class="nums" id="nums"></div><div id="bars"></div>
+<h3>Datos para tus usuarios</h3><dl id="info"></dl>
+<p class="dim">En HTTP Injector: el puerto SSH es la conexión directa, el HTTP lleva payload y el SSL usa SNI.</p>
+</section>
+<section id="v-usuarios" hidden>
+<h2>Usuarios</h2>
+<form id="new"><label>Nombre<input id="name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" placeholder="ej. carlos"></label><label>Días<input id="days" type="number" inputmode="numeric" min="1" max="3650" value="30"></label><button class="main">Crear usuario</button></form>
+<p class="error" id="uerr" role="alert" style="color:var(--red);margin-top:10px" hidden></p>
+<div id="card" hidden><strong id="ctitle"></strong><pre id="ctext"></pre><div class="acts" style="padding:0"><button class="main" id="share">Compartir</button><button id="copy">Copiar</button><button id="hide">Cerrar</button></div></div>
+<label style="margin:20px 0 14px">Buscar<input id="find" type="search" autocomplete="off"></label>
+<ul id="users"></ul>
+</section>
+<section id="v-ajustes" hidden>
+<h2>Ajustes</h2>
+<div class="set"><label for="limit">Celulares a la vez por usuario</label><select id="limit"></select></div>
+<h3>Servidor</h3><dl id="sinfo"></dl>
+<div class="acts"><button id="again">Reinstalar o reparar</button><button class="bad" id="forget">Olvidar este servidor</button></div>
+<p class="dim">Reinstalar conserva tus usuarios. Olvidar borra la IP y la contraseña de este teléfono, pero el droplet sigue encendido y cobrando: para dejar de pagar, destrúyelo en DigitalOcean.</p>
+</section>
+</main>
+<div id="msg" role="status" hidden><span></span></div>
+<nav aria-label="Secciones"><div>
+<a href="#servidor"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.1M7 16.5h.1"/></svg>Servidor</a>
+<a href="#usuarios"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg>Usuarios</a>
+<a href="#ajustes"><svg viewBox="0 0 24 24"><path d="M5 21V4h13l-3 4 3 4H5"/></svg>Ajustes</a>
+</div></nav>
+<script>
+'use strict';
+const $=i=>document.getElementById(i),VIEWS=['conectar','instalar','servidor','usuarios','ajustes'];
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let host='',system='',data=null,open=0,sure='',stage='conectar',busy=false,timer,poll,seq=0;
+const waiting={};
+window.onNative=(id,text)=>{const f=waiting[id];delete waiting[id];if(f)f(JSON.parse(text))};
+const raw=(op,args)=>new Promise(done=>{waiting[++seq]=done;window.Native.call(seq,op,JSON.stringify(args||{}))});
+async function api(op,args){const a=await raw(op,args);if(a.ok)return a.data;const e=new Error(a.error);e.code=a.code;throw e}
+const panel=(command,args)=>api('panel',{command,data:args||{}});
+const say=t=>{$('msg').hidden=false;$('msg').firstElementChild.textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('msg').hidden=true,6000)};
+const error=(id,t)=>{$(id).hidden=!t;$(id).textContent=t||''};
+function lock(on,text){busy=on;document.querySelectorAll('main button,#refresh,#limit').forEach(b=>b.disabled=on);if(text)$('sub').textContent=text;else if(!on)$('sub').textContent=stage==='panel'?host:'Sin conectar'}
+
+function go(){const h=location.hash.slice(1),v=stage==='panel'?(['usuarios','ajustes'].includes(h)?h:'servidor'):stage;
+ VIEWS.forEach(x=>$('v-'+x).hidden=x!==v);document.querySelector('nav').hidden=$('refresh').hidden=stage!=='panel';
+ document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));scrollTo(0,0)}
+function show(s){stage=s;clearTimeout(poll);go()}
+
+async function enter(args){error('lerr');$('retry').hidden=true;lock(true,'Conectando...');
+ try{const r=await api('connect',args);host=(await api('saved')).host;system=r.system;$('password').value='';
+  if(r.state==='ready'){stage='panel';await load()}else offer(r.state)}
+ catch(e){show('conectar');error('lerr',e.message);$('retry').hidden=!args.password?false:true;if(['none','hostkey','auth'].includes(e.code))$('retry').hidden=true}
+ finally{lock(false)}}
+
+function offer(state){show('instalar');$('ilog').hidden=true;$('install').hidden=false;
+ const up=state==='outdated';$('ititle').textContent=up?'Hay una versión nueva':'Servidor listo para instalar';
+ $('itext').textContent=up?'La app trae cambios para tu servidor. Actualizar conserva tus usuarios, pero corta sus conexiones un momento.':`Conectado a ${host} (${system}). Se instalarán el panel, los puertos y el cortafuegos. Tarda unos minutos.`;
+ $('install').textContent=up?'Actualizar servidor':'Instalar';if(state==='running')watch()}
+async function install(){lock(true,'Copiando archivos...');try{await api('install');watch()}catch(e){say(e.message)}finally{lock(false,host)}}
+function watch(){show('instalar');$('install').hidden=true;$('ilog').hidden=false;$('ititle').textContent='Instalando...';$('itext').textContent='Puedes salir de la app: la instalación sigue en el servidor.';let bad=0;
+ const step=async()=>{try{const p=await api('progress');bad=0;$('ilog').textContent=p.log||'Empezando...';$('ilog').scrollTop=1e6;
+   if(p.state==='done'){say('Servidor instalado');stage='panel';await load();lock(false);return}
+   if(p.state!=='running'){$('ititle').textContent='No se pudo instalar';$('itext').textContent='Mira las últimas líneas. Puedes volver a intentarlo sin perder nada.';$('install').hidden=false;$('install').textContent='Intentar otra vez';return}
+  }catch(e){if(++bad>3)$('itext').textContent=e.message+' Sigo intentando...'}
+  poll=setTimeout(step,3000)};step()}
+
+async function load(){data=await panel('status');show('panel');draw()}
+async function refresh(quiet){if(busy||stage!=='panel')return;if(!quiet)lock(true,'Actualizando...');
+ try{data=await panel('status');draw()}catch(e){if(!quiet)say(e.message)}finally{if(!quiet)lock(false)}}
+
+const COLORS=['var(--blue)','var(--amber)','var(--red)'];
+function map(){const on=data.users.filter(u=>u.online),y=[44,118,192];
+ $('map').innerHTML=[0,1,2].map(i=>{const u=on[i],more=i===2&&on.length>3?` y ${on.length-3} más`:'';
+  return `<path d="M30 ${y[i]}H196L${i===1?226:248} ${i===1?118:i?140:96}H270" fill="none" stroke="${u?COLORS[i]:'var(--off)'}" stroke-width="11" stroke-linejoin="round"/>
+  <rect x="16" y="${y[i]-19}" width="24" height="38" rx="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/><path d="M25 ${y[i]+12}h6" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>
+  <text x="50" y="${y[i]-13}">${u?esc(u.name.slice(0,14))+more:'libre'}</text>`}).join('')+`<rect x="266" y="60" width="80" height="116" rx="9" fill="#0b0d10" stroke="var(--ink)" stroke-width="2"/>`+[0,1,2].map(i=>`<rect x="274" y="${70+i*33}" width="64" height="26" rx="4" fill="#2b323c"/><circle cx="286" cy="${83+i*33}" r="4" fill="${on[i]?'#35c98a':'#6a7480'}"/><path d="M300 ${83+i*33}h28" stroke="#6a7480" stroke-width="4" stroke-linecap="round"/>`).join('')+'<text x="306" y="198" text-anchor="middle">Servidor</text>'}
+const rows=list=>list.map(([a,b])=>`<dt>${a}</dt><dd>${esc(b)}</dd>`).join('');
+const date=t=>new Date(t).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'});
+const left=s=>s<=0?'Sin días':s<3600?'Menos de 1 hora':s<86400?'Quedan '+Math.floor(s/3600)+' h':'Quedan '+Math.floor(s/86400)+(s<172800?' día':' días');
+const limit=()=>data.limit?data.limit+' a la vez':'sin límite';
+function draw(){const cnt=s=>data.users.filter(u=>u.status===s).length,focus=document.activeElement?.dataset?.k;map();
+ $('nums').innerHTML=[[data.users.reduce((n,u)=>n+u.online,0),'conectados'],[cnt('ACTIVE'),'activos'],[cnt('SUSPENDED'),'suspend.'],[cnt('EXPIRED'),'vencidos']].map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
+ $('bars').innerHTML=[['CPU',data.cpu],['RAM',data.ram],['Disco',data.disk]].map(([n,v])=>`<div class="bar"><span>${n}</span><i><u style="width:${+v}%"></u></i><b>${Math.round(v)}%</b></div>`).join('');
+ $('info').innerHTML=rows([['IP',host],['SSH',data.ports.ssh],['HTTP',data.ports.http],['SSL',data.ports.ssl],['Conexiones',limit()]]);
+ $('sinfo').innerHTML=rows([['IP',host],['Sistema',system]]);
+ $('limit').innerHTML=[...new Set([1,2,3,5,data.limit,0])].filter((n,i,a)=>a.indexOf(n)===i).map(n=>`<option value="${n}">${n||'Sin límite'}</option>`).join('');$('limit').value=data.limit;
+ const q=$('find').value.trim().toLowerCase(),list=data.users.filter(u=>u.name.toLowerCase().includes(q)),TAG={ACTIVE:['on','Activo'],SUSPENDED:['sus','Suspendido'],EXPIRED:['exp','Vencido']};
+ $('users').innerHTML=list.map(u=>{const o=open===u.id,t=TAG[u.status]||['exp',esc(u.status)],b=(a,x,c='')=>`<button class="${c}" data-a="${a}" data-u="${u.id}" data-k="${a}${u.id}"${busy?' disabled':''}>${x}</button>`;
+  return `<li><button class="row" data-a="open" data-u="${u.id}" data-k="open${u.id}" aria-expanded="${o}"><span><strong>${esc(u.name)}</strong><small>${left(u.left)} · ${u.online?u.online+(u.online>1?' conectados':' conectado'):'sin conexión'}</small></span><span class="tag ${t[0]}">${t[1]}</span></button>${o?`<p class="dim">${u.status==='EXPIRED'?'Venció':'Vence'} el ${date(u.expire)}</p><div class="acts">${b('d7','+7 días')}${b('d30','+30 días','main')}${u.status==='ACTIVE'?b('suspend','Suspender'):u.status==='SUSPENDED'?b('activate','Activar'):''}${b('reset','Nueva contraseña')}${b('delete',sure==='delete'+u.id?'Toca otra vez para eliminar':'Eliminar','bad')}</div>`:''}</li>`}).join('')||`<li class="dim" style="padding:16px 0">${q?'Nadie con ese nombre.':'Todavía no hay usuarios. Crea el primero arriba.'}</li>`;
+ if(focus)document.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus()}
+
+function card(title,name,password,expire){const p=data.ports;$('ctitle').textContent=title;
+ $('ctext').textContent=`IP: ${host}\nUsuario: ${name}\nContraseña: ${password}\nVence: ${date(expire)}\nPuertos: SSH ${p.ssh}, HTTP ${p.http}, SSL ${p.ssl}\nConexiones: ${limit()}\n\nPayload (puerto ${p.http}):\nGET / HTTP/1.1[crlf]Host: ${host}[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]`;
+ $('card').hidden=false;$('card').scrollIntoView({block:'center'})}
+
+async function act(text,work){if(busy)return;lock(true,text);try{await work()}catch(e){say(e.message);try{data=await panel('status')}catch{}}finally{lock(false);draw()}}
+$('login').onsubmit=e=>{e.preventDefault();if(!busy)enter({host:$('host').value,port:Number($('port').value)||0,password:$('password').value})};
+$('retry').onclick=()=>enter({});
+$('install').onclick=install;$('again').onclick=install;$('refresh').onclick=()=>refresh();
+async function forget(){await api('forget');data=null;host='';open=0;$('card').hidden=true;$('ctext').textContent='';$('host').value='';show('conectar');lock(false)}
+$('later').onclick=forget;
+$('forget').onclick=()=>{if(sure!=='forget'){sure='forget';$('forget').textContent='Toca otra vez para olvidar';return}sure='';$('forget').textContent='Olvidar este servidor';forget()};
+$('new').onsubmit=e=>{e.preventDefault();error('uerr');const name=$('name').value.trim().toLowerCase(),days=Number($('days').value);
+ if(busy)return;lock(true,'Creando...');panel('create',{name,days}).then(async r=>{$('name').value='';data=await panel('status');const u=data.users.find(x=>x.name===r.name);open=u.id;draw();card('Datos para '+r.name+'. La contraseña no se volverá a mostrar.',r.name,r.password,u.expire)}).catch(x=>error('uerr',x.message)).finally(()=>{lock(false);draw()})};
+$('users').onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;const u=data.users.find(x=>x.id===+b.dataset.u),a=b.dataset.a;if(!u)return;
+ if(a==='open'){open=open===u.id?0:u.id;sure='';return draw()}
+ if(a==='delete'&&sure!=='delete'+u.id){sure='delete'+u.id;return draw()}
+ sure='';act('Aplicando...',async()=>{
+  const r=a==='d7'||a==='d30'?await panel('renew',{id:u.id,days:a==='d7'?7:30}):await panel(a,{id:u.id});
+  data=await panel('status');draw();
+  if(a==='reset')card('Nueva contraseña de '+u.name+'. No se volverá a mostrar.',u.name,r.password,u.expire);
+  else say(a==='delete'?u.name+' eliminado':r.message)})};
+$('limit').onchange=e=>{const n=+e.target.value;act('Aplicando...',async()=>{await panel('limit',{limit:n});data=await panel('status');say('Límite cambiado')})};
+$('find').oninput=draw;
+$('copy').onclick=()=>{window.Native.copy($('ctext').textContent);say('Copiado')};
+$('share').onclick=()=>window.Native.share($('ctext').textContent);
+$('hide').onclick=()=>{$('card').hidden=true;$('ctext').textContent=''};
+addEventListener('hashchange',go);
+setInterval(()=>{if(!document.hidden&&!sure)refresh(true)},15000);
+(async()=>{go();const s=await api('saved');if(s.host){$('host').value=s.host;$('port').value=s.port;enter({})}})();
+</script></body></html>
