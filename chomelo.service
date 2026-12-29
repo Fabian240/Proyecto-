@@ -1,0 +1,13 @@
+[Unit]
+Description=Chomelo (bot de Telegram)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/root/Proyecto-
+ExecStart=/root/Proyecto-/venv/bin/python main.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+# Secretos
+.env
+.env.*
+!.env.example
+
+# Base de datos y copias
+*.db
+*.db-*
+*.bak
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/

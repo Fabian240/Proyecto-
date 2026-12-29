@@ -1,0 +1,107 @@
+# Chomelo
+
+Panel de Telegram para llevar el registro de usuarios de un VPS: crear, renovar,
+suspender y eliminar usuarios, con vencimiento automático y estado del servidor.
+
+> **Alcance:** por defecto solo lleva el registro en su base de datos. Si ejecutas
+> `setup-ssh.sh`, también crea, bloquea y borra cuentas SSH reales en el VPS.
+
+## Instalación
+
+Requiere Python 3.10 o superior.
+
+```bash
+cd /root/Proyecto-
+python3 -m venv venv
+venv/bin/pip install -r requirements.txt
+cp .env.example .env && chmod 600 .env
+nano .env                       # TOKEN y ADMIN_ID
+cp chomelo.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable chomelo
+systemctl restart chomelo
+```
+
+Solo el usuario `ADMIN_ID` puede usar el bot, y solo en chat privado.
+
+## Actualizar desde la versión anterior (una sola vez)
+
+El `.env` antiguo estaba en git, así que `git reset` lo borra al actualizar.
+Además cambian las dependencias. **No uses el `update.sh` antiguo**; haz esto:
+
+1. En @BotFather, revoca el token antiguo (`/revoke`) y copia el nuevo.
+2. En el VPS:
+
+```bash
+cd /root/Proyecto-
+cp .env /root/chomelo.env.copia
+git fetch origin main
+git reset --hard origin/main
+cp /root/chomelo.env.copia .env && chmod 600 .env
+nano .env                       # pon el TOKEN nuevo
+```
+
+3. Sigue la instalación desde `python3 -m venv venv`, sin el paso `cp .env.example .env`.
+
+En el primer arranque la base de datos se convierte sola: las contraseñas pasan a
+guardarse cifradas (hash) y, si hay nombres repetidos (sin distinguir mayúsculas),
+queda el último. Antes se crea una copia `saas.db.<fecha>.bak`, que **contiene las
+contraseñas en claro**: bórrala cuando compruebes que todo está bien.
+
+Las siguientes veces basta con `./update.sh`.
+
+## Cuentas SSH reales (opcional)
+
+Para apps que se conectan por SSH, como HTTP Injector. Requiere Ubuntu 20.04+ o
+Debian 11+, con el bot ya funcionando:
+
+```bash
+./setup-ssh.sh
+```
+
+- Los usuarios nuevos reciben una cuenta. A los que ya tenías se les crea al pulsar
+  **NUEVA CONTRASEÑA**.
+- Al suspender, vencer o borrar, la cuenta se bloquea y se cortan sus conexiones.
+- **Una conexión por usuario** (`MAX_CONNECTIONS` en `.env`). Si entra un segundo
+  dispositivo se queda el más nuevo y se corta el anterior en unos segundos.
+- **Solo navegación:** se permiten los puertos web, de mensajería y de lectura de correo
+  (`ALLOWED_PORTS` en `setup-ssh.sh`). El resto se rechaza, incluidos los habituales de
+  torrent, minería y envío de correo. No es infalible: algo que use el puerto 443 parece
+  una web normal.
+- Las cuentas no dan consola ni acceso a los servicios internos del VPS.
+- El bot nunca toca cuentas que no haya creado él. Tu propio acceso no cambia.
+
+| Puerto | Modo en HTTP Injector |
+|---|---|
+| 22 (el de tu SSH) | SSH directo |
+| 80 | SSH + payload HTTP (el bot te da el payload) |
+| 443 | SSH + SSL/TLS (SNI), con o sin payload |
+
+Si el 80 o el 443 ya están ocupados por una web, usa 8080 u 8443. El panel muestra los
+puertos reales. El túnel SSH no transporta UDP: algunos juegos y llamadas no funcionarán.
+
+No cierres tu sesión SSH actual hasta comprobar que puedes abrir otra.
+
+Para desactivarlo, bloquea o borra antes los usuarios desde el bot y luego:
+
+```bash
+sed -i 's/^SSH_ACCOUNTS=.*/SSH_ACCOUNTS=0/' .env && systemctl restart chomelo
+```
+
+Deja puestas la configuración de SSH y el cortafuegos mientras exista alguna cuenta.
+
+## API (opcional)
+
+Define `API_KEY` en `.env` y ejecuta:
+
+```bash
+venv/bin/uvicorn api:app --host 127.0.0.1 --port 8000
+curl -H "X-API-Key: TU_CLAVE" http://127.0.0.1:8000/status
+```
+
+## Pruebas
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```

@@ -1,21 +1,25 @@
-from fastapi import FastAPI
-import psutil
-import socket
+import secrets
 
-app = FastAPI()
+from fastapi import Depends, FastAPI, Header, HTTPException
 
-def get_ip():
-    return socket.gethostbyname(socket.gethostname())
+import config
+from system import get_stats
+
+app = FastAPI(title="Chomelo")
+
+
+def require_key(x_api_key: str = Header(default="")):
+    if not config.API_KEY:
+        raise HTTPException(503, "API_KEY no configurada")
+    if not secrets.compare_digest(x_api_key.encode(), config.API_KEY.encode()):
+        raise HTTPException(401, "Clave inválida")
+
 
 @app.get("/")
 def home():
     return {"status": "online"}
 
-@app.get("/status")
+
+@app.get("/status", dependencies=[Depends(require_key)])
 def status():
-    return {
-        "ip": get_ip(),
-        "cpu": psutil.cpu_percent(),
-        "ram": psutil.virtual_memory().percent,
-        "disk": psutil.disk_usage('/').percent
-    }
+    return get_stats()
