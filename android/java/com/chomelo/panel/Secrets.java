@@ -47,6 +47,10 @@ final class Secrets {
                 .put("hash", encode(derive(password, salt, ROUNDS)));
     }
 
+    static String hash(String password, String salt) throws Exception {
+        return encode(derive(password, Base64.getDecoder().decode(salt), ROUNDS));
+    }
+
     static boolean matches(String password, JSONObject saved) throws Exception {
         return MessageDigest.isEqual(decode(saved, "hash"),
                 derive(password, decode(saved, "salt"), saved.getInt("rounds")));

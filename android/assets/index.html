@@ -1,302 +1,82 @@
 <!DOCTYPE html>
+<!-- Vigía. © 2026 Fabian. Todos los derechos reservados. -->
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' file:;style-src 'self' file: 'unsafe-inline';img-src 'self' data:;connect-src 'self'">
 <title>Vigía</title>
-<style>
-:root{color-scheme:light dark;--page:light-dark(#f4f5f4,#121514);--card:light-dark(#fff,#1b1f1e);--ink:light-dark(#151918,#eef1f0);--dim:light-dark(#5d6664,#a0aaa7);--line:light-dark(#e1e4e3,#2e3432);--brand:light-dark(#0b6b69,#54bdb8);--onbrand:light-dark(#fff,#0b1f1e);--data:light-dark(#257de0,#338ced);--good:light-dark(#067a18,#35c24a);--bad:light-dark(#c42b2c,#f07c7c);--warn:light-dark(#8a5a00,#f2b233)}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--page);color:var(--ink);font:15px/1.45 system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
-main{max-width:640px;margin:auto;padding:4px 16px 100px}
-header{max-width:640px;margin:auto;padding:12px 16px;display:flex;align-items:center;gap:10px}
-header b{font-size:19px;font-weight:700}
-.logo{width:32px;height:32px;flex:none}
-#state{margin-left:auto;font-size:13px;color:var(--dim);display:flex;align-items:center;gap:6px}
-#state::before,.dot::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
-#state.ok::before,.dot.ACTIVE::before,.dot.ok::before{background:var(--good)}#state.off::before,.dot.SUSPENDED::before,.dot.off::before{background:var(--bad)}
-h1{font-size:26px;line-height:1.15;font-weight:700;margin:10px 0 16px}
-h2{font-size:15px;font-weight:600;margin:0 0 10px}
-p{margin:0 0 10px}.dim,small{color:var(--dim);font-size:13px}
-button,input,select{font:inherit;color:inherit;min-height:46px;border-radius:9px}
-button{border:1px solid var(--line);background:var(--card);padding:8px 14px;font-weight:600}
-button.main{background:var(--brand);border-color:var(--brand);color:var(--onbrand)}
-button.bad{color:var(--bad)}button.link{border:0;background:none;color:var(--brand);padding:8px 0}
-button:disabled{opacity:.5}
-.icon{width:46px;padding:0;display:grid;place-items:center;flex:none}
-svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-input,select{width:100%;border:1px solid var(--line);background:var(--card);padding:8px 12px;font-size:16px}
-:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-label{display:block;font-size:13px;font-weight:600;color:var(--dim)}label input,label select{margin-top:5px;color:var(--ink);font-weight:400}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 12px}
-.err{color:var(--bad);margin:10px 0 0}
-.gate{max-width:380px;margin:9vh auto 0}
-.gate .logo{width:68px;height:68px;display:block;margin:0 auto 14px}
-.gate h1{text-align:center;font-size:30px;margin:0 0 6px}.gate>p.dim{text-align:center;margin:0 0 24px}
-form.f{display:grid;gap:14px}.mid{text-align:center;margin-top:14px}
-#where{font-size:19px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.srv{width:100%;text-align:left;font-weight:400;display:block;padding:16px;border-radius:12px;margin:0 0 12px}.srv strong{font-size:18px;font-weight:600;overflow-wrap:anywhere}
-.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}.nums b{display:block;font-size:18px}summary{color:var(--dim);font-size:14px;padding:6px 0}
-.big{font-size:34px;font-weight:700;line-height:1.1}.big small{font-size:16px;font-weight:500}
-.split{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
-.kpis .card{margin:0;padding:12px 14px}.kpis b{display:block;font-size:23px;line-height:1.2}
-.chart{display:block;width:100%;height:120px;margin-top:10px;touch-action:pan-y}
-.chart text{fill:var(--dim);font:12px system-ui,sans-serif}
-.tip{min-height:19px;font-size:13px;color:var(--dim)}
-.bar{display:grid;grid-template-columns:46px 1fr 44px;gap:10px;align-items:center;font-size:14px;margin:9px 0}
-.bar i{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.bar u{display:block;height:100%;background:var(--data);border-radius:3px}.bar b{text-align:right;font-weight:600}
-ul{list-style:none;margin:0;padding:0}
-.list{padding:0 16px}.list>li+li{border-top:1px solid var(--line)}
-.row{width:100%;border:0;background:none;border-radius:0;padding:12px 0;display:flex;align-items:center;gap:12px;text-align:left;font-weight:400}
-.row>span{flex:1}.row strong{display:block;font-size:16px;font-weight:600;overflow-wrap:anywhere}.row em{font-style:normal;text-align:right;font-weight:600;flex:none}.row em small{display:block;font-weight:400}
-.dot{display:flex;align-items:center;gap:7px}
-.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:0}dt{color:var(--dim)}dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;margin:0 0 14px;user-select:text;-webkit-user-select:text}
-#ilog{background:#0b0d10;color:#e8ebef;border-radius:9px;padding:12px;margin:14px 0 0;max-height:46vh;overflow:auto;min-height:90px}
-.tools{display:flex;gap:10px;margin-bottom:12px}
-.sw{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px;color:var(--ink);min-height:44px}.sw input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--brand)}
-nav{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);z-index:2}
-nav div{max-width:640px;margin:auto;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
-nav a{position:relative;padding:9px 0 10px;text-align:center;color:var(--dim);text-decoration:none;font-size:12px;font-weight:600}
-nav svg.i{display:block;margin:0 auto 3px}nav a[aria-current]{color:var(--brand)}
-#badge{position:absolute;top:5px;left:calc(50% + 5px);background:var(--bad);color:var(--card);border-radius:9px;font-size:11px;min-width:18px;padding:0 4px;line-height:18px}
-#msg{position:fixed;left:16px;right:16px;bottom:82px;max-width:608px;margin:auto;background:var(--ink);color:var(--page);border-radius:9px;padding:12px 14px;z-index:3;font-size:14px}
-#state[hidden]+#refresh{margin-left:auto}
-[hidden]{display:none!important}
-</style></head><body>
-<header id="top"><button class="icon" id="home" aria-label="Volver a mis servidores"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><svg class="logo" viewBox="22 22 64 64"><rect x="22" y="22" width="64" height="64" rx="15" fill="#0b6b69"/><path d="M31 54C37 43 45 38 54 38S71 43 77 54C71 65 63 70 54 70S37 65 31 54Z" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round"/><circle cx="54" cy="54" r="9" fill="#fff"/><circle cx="54" cy="54" r="3.8" fill="#0b6b69"/></svg><b id="where">Vigía</b><span id="state"></span><button class="icon" id="refresh" aria-label="Actualizar"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button></header>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div id="splash" aria-hidden="true"></div>
+<header id="top"><button class="icon" id="home" aria-label="Volver"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><svg class="logo" viewBox="22 22 64 64"><rect x="22" y="22" width="64" height="64" rx="15" fill="#0b6b69"/><path d="M31 54C37 43 45 38 54 38S71 43 77 54C71 65 63 70 54 70S37 65 31 54Z" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round"/><circle cx="54" cy="54" r="9" fill="#fff"/><circle cx="54" cy="54" r="3.8" fill="#0b6b69"/></svg><b id="where">Vigía</b><span id="state"></span><button class="icon" id="search" aria-label="Buscar" hidden><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg></button><button class="icon" id="refresh" aria-label="Actualizar"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button></header>
 <main>
 <section id="v-new" class="gate" hidden><div class="biglogo"></div><h1>Vigía</h1><p class="dim">Crea tu perfil</p>
 <form id="create" class="f"><label>Usuario<input id="nname" autocomplete="off" maxlength="40"></label>
 <label>Contraseña<input id="npass" type="password" autocomplete="new-password" placeholder="8 caracteres o más"></label>
 <label>Repite la contraseña<input id="npass2" type="password" autocomplete="new-password"></label>
 <button class="main">Crear perfil</button></form>
-<p class="err" id="nerr" role="alert" hidden></p><p class="dim" style="margin-top:14px">Si la olvidas, nadie puede recuperarla.</p>
-<p class="mid"><button class="link" id="goimport">Abrir una copia de seguridad</button></p></section>
+<p class="err" id="nerr" role="alert" hidden></p><p class="dim mt">Si la olvidas, solo podrás recuperarla con una copia o con tu nube.</p>
+<p class="mid"><button class="link" id="goimport">Abrir una copia de seguridad</button><br><button class="link" id="gocloud">Entrar con mi nube</button></p></section>
 <section id="v-import" class="gate" hidden><div class="biglogo"></div><h1>Tu copia</h1><p class="dim" id="iname"></p>
 <form id="import" class="f"><label>Contraseña de la copia<input id="ipass" type="password" autocomplete="off"></label><button class="main">Abrir</button></form><p class="err" id="ierr" role="alert" hidden></p><p class="mid"><button class="link" id="noimport">Volver</button></p></section>
+<section id="v-cloud" class="gate" hidden><div class="biglogo"></div><h1>Tu nube</h1><p class="dim">Trae tu perfil a este teléfono</p>
+<form id="cloudform" class="f"><label>Enlace de tu panel<input id="curl" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="https://.../vigia/"></label><label>Usuario<input id="cuser" autocomplete="off" maxlength="40"></label><label>Contraseña<input id="cpass" type="password" autocomplete="off"></label><button class="main">Entrar</button></form>
+<p class="err" id="clerr" role="alert" hidden></p><p class="mid"><button class="link" id="cforgot">Olvidé mi contraseña</button><br><button class="link" id="nocloud">Volver</button></p></section>
+<section id="v-recover" class="gate" hidden><div class="biglogo"></div><h1>Recuperar</h1><p class="dim" id="rtext"></p>
+<form id="recover" class="f"><label>Código del correo<input id="rcode" inputmode="numeric" autocomplete="off"></label><label>Código de papel<input id="rpaper" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><label>Contraseña nueva<input id="rpass" type="password" autocomplete="new-password"></label><label>Repítela<input id="rpass2" type="password" autocomplete="new-password"></label><button class="main">Recuperar</button></form>
+<p class="err" id="rerr" role="alert" hidden></p><p class="mid"><button class="link" id="norecover">Volver</button></p></section>
 <section id="v-lock" class="gate" hidden><div class="biglogo"></div><h1>Vigía</h1><p class="dim" id="hello"></p>
-<form id="unlock" class="f"><label>Contraseña<input id="pass" type="password" autocomplete="off"></label><button class="main">Entrar</button></form>
+<form id="unlock" class="f"><label data-web>Usuario<input id="wuser" autocomplete="username"></label><label>Contraseña<input id="pass" type="password" autocomplete="off"></label><button class="main">Entrar</button></form>
 <p class="err" id="lerr" role="alert" hidden></p><p class="mid"><button class="link" id="finger">Entrar con huella</button></p>
-<details class="mid"><summary>Olvidé mi contraseña</summary><p class="dim" style="margin-top:8px">Solo queda borrar el perfil de este teléfono y empezar de nuevo. Tus servidores no se tocan.</p><button class="bad" id="wipe">Borrar perfil</button></details></section>
-<section id="v-servidores" hidden><h1>Mis servidores</h1><div id="servers"></div><button class="main" id="goadd" style="width:100%">Agregar servidor</button></section>
+<details class="mid" data-app><summary>Olvidé mi contraseña</summary><p id="cloudhelp" hidden><button class="mt" id="gorecover">Recuperarla con mi correo</button></p><p class="dim mt">Sin la nube, solo queda borrar el perfil de este teléfono y empezar de nuevo. Tus servidores no se tocan.</p><button class="bad" id="wipe">Borrar perfil</button></details></section>
+<section id="v-page" hidden></section>
+<section id="v-servidores" hidden><h1>Servidores</h1><div id="servers"></div><button class="main" id="goadd" style="width:100%">Agregar servidor</button><div id="needs" class="mt"></div></section>
 <section id="v-agregar" hidden><h1 id="atitle">Agregar servidor</h1><form id="add" class="card f"><label>Nombre<input id="sname" autocomplete="off" maxlength="40" placeholder="Por ejemplo, Principal"></label><label>Dirección IP<input id="host" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url"></label>
 <label>Contraseña del servidor<input id="password" type="password" autocomplete="off"></label>
 <details><summary>Opciones avanzadas</summary><label>Puerto SSH<input id="port" type="number" inputmode="numeric" value="22" min="1" max="65535"></label></details>
 <button class="main" id="enter">Conectar</button></form><p class="err" id="aerr" role="alert" hidden></p><button class="bad" id="drop" style="width:100%;margin-top:14px" hidden>Quitar de mi perfil</button></section>
 <section id="v-perfil" hidden><h1 id="pname"></h1>
+<div class="card"><h2>Apariencia</h2><div class="seg" id="themes"><button data-theme="dark">Oscuro</button><button data-theme="light">Claro</button><button data-theme="auto">Automático</button></div></div>
 <div class="card"><h2>Bloqueo</h2><label class="sw">Entrar con huella<input type="checkbox" id="usefinger"></label><p class="dim" id="fhelp" style="margin:4px 0 12px"></p><button id="locknow" style="width:100%">Bloquear ahora</button></div>
-<div class="card"><h2>Copia de seguridad</h2><p class="dim">Guarda tus servidores en un archivo cifrado. Sirve para pasarlos a la tablet o a otro teléfono.</p><form id="backup" class="f"><label>Tu contraseña<input id="bpass" type="password" autocomplete="off"></label><button>Guardar copia</button></form><p class="err" id="berr" role="alert" hidden></p></div>
+<div class="card"><h2>Copia de seguridad</h2><p class="dim">Guarda tus servidores, consolas y listas en un archivo cifrado. Sirve para pasarlos a la tablet o a otro teléfono.</p><form id="backup" class="f"><label>Tu contraseña<input id="bpass" type="password" autocomplete="off"></label><button>Guardar copia</button></form><p class="err" id="berr" role="alert" hidden></p></div>
 <div class="card"><h2>Cambiar contraseña</h2><form id="change" class="f"><label>Actual<input id="cold" type="password" autocomplete="off"></label><label>Nueva<input id="cnew" type="password" autocomplete="new-password"></label><label>Repite la nueva<input id="cnew2" type="password" autocomplete="new-password"></label><button>Cambiar</button></form><p class="err" id="cerr" role="alert" hidden></p></div>
 <div class="card"><h2>Privacidad</h2><label class="sw">Ocultar las IP en la app<input type="checkbox" id="hide"></label></div>
-<p class="dim">Vigía 1.2</p></section>
+<div class="card"><h2>Segundo plano</h2><p class="dim">Android frena las apps cerradas. Sin esta restricción, los avisos y los widgets llegan mejor.</p><button id="battery" style="width:100%">Quitar la restricción de batería</button></div>
+<div class="card"><h2>Lo que Vigía sabe</h2><p class="dim">Ver y borrar lo que ha aprendido de tu casa.</p><button data-go="memoria" style="width:100%">Abrir la memoria</button></div>
+<div class="legal"><div class="biglogo"></div><b>Vigía 1.3</b><p class="dim" style="margin-top:4px">© 2026 Fabian<br>Todos los derechos reservados</p></div></section>
 <section id="v-setup" hidden><h1 id="ititle"></h1><div class="card"><p id="itext"></p><button class="main" id="install" style="width:100%"></button><pre id="ilog" hidden></pre></div><button id="later">Mis servidores</button></section>
 <section id="v-resumen" hidden>
 <div class="card"><div class="split"><div><h2>Velocidad total ahora</h2><div class="big" id="speed"></div></div></div><svg class="chart" id="line" role="img" aria-label="Velocidad en los últimos minutos"></svg></div>
-<div class="kpis" id="kpis"></div>
+<div id="soon"></div><div class="kpis" id="kpis"></div><div id="cost" data-app></div>
 <div class="card"><h2>Descarga por día, últimos 14 días</h2><svg class="chart" id="days" role="img" aria-label="Descarga por día"></svg><div class="tip" id="daystip"></div></div>
 <div class="card"><h2>Mayor consumo hoy</h2><div id="topusers"></div></div>
 <div class="card"><h2>Recursos del servidor</h2><div id="res"></div></div>
 </section>
-<section id="v-usuarios" hidden><h1>Usuarios</h1><div class="tools"><input id="find" type="search" autocomplete="off" placeholder="Buscar" aria-label="Buscar"><button class="main" id="gonew">Nuevo</button></div><ul class="card list" id="users"></ul></section>
-<section id="v-nuevo" hidden><h1>Nuevo usuario</h1><form id="new" class="card" style="display:grid;gap:14px"><label>Nombre<input id="name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32"></label><label>Días de acceso<input id="days2" type="number" inputmode="numeric" min="1" max="3650" value="30"></label><button class="main">Crear usuario</button></form><p class="err" id="uerr" role="alert" hidden></p></section>
+<section id="v-usuarios" hidden><h1>Usuarios</h1><div class="tools"><input id="find" type="search" autocomplete="off" placeholder="Buscar" aria-label="Buscar"><button class="main" id="gonew">Nuevo</button></div><ul class="card list" id="users"></ul><div class="card"><h2>Botón de pánico</h2><p class="dim">Desconecta y suspende a todos los usuarios activos de una vez.</p><button class="bad" id="panic" style="width:100%"></button><button id="calm" style="width:100%;margin-top:10px" hidden>Volver a activarlos</button></div></section>
+<section id="v-nuevo" hidden><h1>Nuevo usuario</h1><form id="new" class="card" style="display:grid;gap:14px"><label>Nombre<input id="name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32"></label><label>Tipo de cuenta<select id="kind"><option value="">Normal</option><option value="1">Prueba de 1 hora</option><option value="2">Prueba de 2 horas</option></select></label><label id="dayslabel">Días de acceso<input id="days2" type="number" inputmode="numeric" min="1" max="3650" value="30"></label><p class="dim nomargin" id="trialhelp" hidden>Se borra sola cuando se acaba.</p><button class="main">Crear usuario</button></form><p class="err" id="uerr" role="alert" hidden></p></section>
 <section id="v-usuario" hidden><h1 id="uname"></h1>
 <div class="card" id="cred" hidden><h2>Datos de acceso</h2><p class="dim">La contraseña se guarda cifrada en el servidor: no se podrá volver a ver.</p><pre id="ctext"></pre><div class="acts"><button class="main" id="share">Compartir</button><button id="copy">Copiar</button></div></div>
 <div class="card"><h2>Velocidad ahora</h2><div class="big" id="uspeed"></div><svg class="chart" id="uline" role="img" aria-label="Velocidad del usuario"></svg></div>
 <div class="kpis" id="ukpis"></div>
 <div class="card"><h2>Descarga por día, últimos 30 días</h2><svg class="chart" id="udays" role="img" aria-label="Descarga diaria del usuario"></svg><div class="tip" id="udaystip"></div></div>
-<div class="card"><dl id="uinfo"></dl></div><div class="acts" id="uacts"></div></section>
-<section id="v-alertas" hidden><h1>Alertas</h1><div class="card" id="notif"><p id="ntext"></p><button id="nbtn">Activar notificaciones</button></div><ul class="card list" id="events"></ul></section>
-<section id="v-consola" hidden><h1>PlayStation 4</h1><div id="consoles"></div>
-<form class="card" id="cform" style="display:grid;gap:14px"><label>IP de la consola (opcional)<input id="cip" inputmode="decimal" autocomplete="off" placeholder="Automático"></label><button class="main">Buscar en mi wifi</button></form>
-<p class="dim">Muestra si está encendida o en reposo y el juego abierto. La PS4 no comparte su temperatura con otros aparatos. El celular debe estar en el mismo wifi.</p></section>
+<div class="card"><dl id="uinfo"></dl></div><form class="card f" id="limits"><h2 class="nomargin">Límites</h2><div id="quota"></div><label>Datos al mes en GB (0 es sin tope)<input id="qgb" type="number" inputmode="numeric" min="0" max="100000"></label><label>Velocidad en Mbps (0 es sin límite)<input id="qspeed" type="number" inputmode="numeric" min="0" max="10000"></label><button>Guardar límites</button></form><div class="acts" id="uacts"></div></section>
+<section id="v-alertas" hidden><h1>Alertas</h1><div class="card" id="notif"><p id="ntext"></p><button id="nbtn">Activar notificaciones</button><div data-app><label class="sw mt">Aviso inmediato<input type="checkbox" id="instant"></label><p class="dim nomargin">Avisa en segundos en vez de cada 15 minutos. Android mostrará un aviso fijo y gasta algo más de batería.</p></div></div><ul class="card list" id="events"></ul></section>
 <section id="v-ajustes" hidden><h1>Ajustes</h1>
-<form class="card f" id="rename"><label>Nombre del servidor<input id="rname" autocomplete="off" maxlength="40"></label><button>Guardar nombre</button></form>
+<form class="card f" id="rename" data-app><label>Nombre del servidor<input id="rname" autocomplete="off" maxlength="40"></label><button>Guardar nombre</button></form>
 <div class="card"><h2>Usuarios</h2><label>Dispositivos a la vez por cuenta<select id="limit"></select></label></div>
+<div data-app><div class="card" id="blocks"><h2>Bloquear a los clientes</h2><label class="sw">Juegos<input type="checkbox" data-b="games"></label><label class="sw">Anuncios<input type="checkbox" data-b="ads"></label><label class="sw">Páginas para adultos<input type="checkbox" data-b="adult"></label><p class="dim nomargin">Bloquea lo más conocido. Una app con su propio DNS cifrado puede saltárselo.</p></div>
+<div class="card" id="nube"></div>
+<div class="card" id="llave"></div>
 <div class="card"><h2>Privacidad</h2><form id="addr" style="display:grid;gap:12px"><label>Dominio para clientes<input id="domain" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="vpn.midominio.com"></label><button>Guardar dominio</button></form>
 <p class="err" id="derr" role="alert" hidden></p><p class="dim" style="margin:10px 0 0">Tus clientes recibirán el dominio en lugar de la IP. Quien sepa de redes puede averiguar a qué IP apunta.</p></div>
-<div class="card"><h2>Servidor</h2><dl id="sinfo"></dl></div>
+<div class="card"><h2>Copia de los usuarios</h2><p class="dim">Llévate los usuarios a otro droplet con sus mismas contraseñas. El servidor guarda además una copia diaria.</p><form id="ubackup" class="f"><label>Tu contraseña<input id="ubpass" type="password" autocomplete="off"></label><div class="acts"><button>Guardar copia</button><button type="button" id="uimport">Traer copia</button></div></form><p class="err" id="uberr" role="alert" hidden></p></div>
+<form class="card f" id="price"><h2 class="nomargin">Gasto</h2><label>Precio al mes en dólares<input id="usd" type="number" inputmode="decimal" min="0" step="0.01" placeholder="6"></label><button>Guardar precio</button></form>
+<div class="card"><h2>Servidor</h2><dl id="sinfo"></dl><p class="dim mt" id="upstate"></p><div class="acts"><button id="upgrade">Actualizar sistema</button><button id="reboot">Reiniciar</button></div></div>
 <div class="acts"><button id="again">Reparar</button><button class="bad" id="forget">Quitar</button></div>
-<p class="dim" style="margin-top:12px">Quitar borra el servidor de tu perfil, pero sigue encendido y cobrando hasta que lo destruyas en tu proveedor.</p></section>
+<p class="dim" style="margin-top:12px">Quitar borra el servidor de tu perfil, pero sigue encendido y cobrando hasta que lo destruyas en tu proveedor.</p></div></section>
 </main>
 <div id="msg" role="status" hidden></div>
 <nav aria-label="Secciones" hidden><div id="tabs"></div></nav>
-<script>
-'use strict';
-const $=i=>document.getElementById(i),esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const ICON={resumen:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',usuarios:'<circle cx="9" cy="8" r="4"/><path d="M2 21c1-5 3-7 7-7s6 2 7 7M16 4a4 4 0 0 1 0 8M19 15c2 1 3 3 3 6"/>',alertas:'<path d="M6 9a6 6 0 0 1 12 0v5l2 3H4l2-3zM10 21h4"/>',consola:'<path d="M7 7h10a5 5 0 0 1 5 5l-1 5c-1 2-3 2-4 0l-1-2H8l-1 2c-1 2-3 2-4 0l-1-5a5 5 0 0 1 5-5zM7 10v3M5.500 11.500h3M16 11.500h1"/>',servidores:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.500h.01M7 16.500h.01"/>',perfil:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>',ajustes:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'};
-const TABS={panel:[['resumen','Resumen'],['usuarios','Usuarios'],['alertas','Alertas'],['ajustes','Ajustes']],home:[['servidores','Servidores'],['consola','PS4'],['perfil','Perfil']]};
-const VIEWS=['new','import','lock','servidores','agregar','perfil','setup','resumen','usuarios','nuevo','usuario','alertas','consola','ajustes'];
-const svg=k=>`<svg class="i" viewBox="0 0 24 24">${ICON[k]}</svg>`;
-const tabs=()=>$('tabs').innerHTML=(TABS[stage]||[]).map(([k,t])=>`<a href="#${k}">${svg(k)}${t}${k==='alertas'?'<span id="badge" hidden></span>':''}</a>`).join('');
-document.querySelectorAll('.biglogo').forEach(b=>b.append(document.querySelector('header .logo').cloneNode(true)));
-const mem={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
-
-let host='',system='',data=null,stage='',view='',uid=0,busy=false,sure='',timer,poll,seq=Math.floor(Math.random()*1e9),rates={},hist=[],uhist={},prev=null,usage=null,consoles=null,read=0,sid=0,servers=[],checks={},me={},copy='';
-const waiting={};
-window.onNative=(id,text)=>{const f=waiting[id];delete waiting[id];if(f)f(JSON.parse(text))};
-const ask=send=>new Promise((ok,no)=>{waiting[++seq]=a=>{if(a.ok)return ok(a.data);const e=new Error(a.error);e.code=a.code;if(e.code==='locked')window.onLock();no(e)};send(seq)});
-const api=(op,args)=>ask(id=>window.Native.call(id,op,JSON.stringify(args||{})));
-const panel=(command,args)=>api('panel',{server:sid,command,data:args||{}});
-const tz=()=>new Date().getTimezoneOffset();
-const say=t=>{if(!t)return;$('msg').hidden=false;$('msg').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('msg').hidden=true,5000)};
-const fail=(id,t)=>{$(id).hidden=!t;$(id).textContent=t||''};
-const status=(t,c='')=>{$('state').textContent=t;$('state').className=c};
-function lock(on){busy=on;document.querySelectorAll('main button,main select,#refresh,#home').forEach(b=>b.disabled=on)}
-
-// ---------- Formatos ----------
-const num=(n,d)=>n.toLocaleString('es',{maximumFractionDigits:d});
-const bytes=b=>b<1e3?num(b,0)+' B':b<1e6?num(b/1e3,0)+' KB':b<1e9?num(b/1e6,b<1e7?1:0)+' MB':num(b/1e9,2)+' GB';
-const speed=b=>{const s=b*8;return s<1e6?[num(s/1e3,0),'kbps']:[num(s/1e6,1),'Mbps']};
-const spd=b=>speed(b).join(' ');
-const date=t=>new Date(t).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'});
-const left=s=>s<=0?'Sin días':s<3600?'Menos de 1 hora':s<86400?Math.floor(s/3600)+' h restantes':Math.floor(s/86400)+(s<172800?' día restante':' días restantes');
-const NAMES={ACTIVE:'Activo',SUSPENDED:'Suspendido',EXPIRED:'Vencido'};
-const hidden=()=>mem.get('hide')!=='0';
-const ip=()=>hidden()?'•••.•••.•••.•••':host;
-const address=()=>data.address||host;
-const limit=()=>data.limit?data.limit+' a la vez':'Sin límite';
-const kpi=list=>list.map(([v,t])=>`<div class="card"><small>${t}</small><b>${v}</b></div>`).join('');
-const rows=list=>list.map(([a,b])=>`<dt>${a}</dt><dd>${esc(b)}</dd>`).join('');
-
-// ---------- Gráficos ----------
-function nice(max){const p=10**Math.floor(Math.log10(max||1));return [1,2,5,10].map(x=>x*p).find(x=>x>=max)||1}
-function columns(id,days){const el=$(id),w=el.clientWidth;if(!w)return;const h=120,top=nice(Math.max(...days.map(d=>d[0]),1e6)),lab=bytes(top),x0=8+lab.length*6.6,n=days.length,slot=(w-x0)/n,bw=Math.min(24,slot-2),y=v=>96-(v/top)*84;
- el.setAttribute('viewBox',`0 0 ${w} ${h}`);const now=new Date();const at=i=>{const d=new Date(now);d.setDate(d.getDate()-(n-1-i));return d.toLocaleDateString('es',{day:'numeric',month:'short'})};
- el.innerHTML=`<path d="M${x0} 12H${w}M${x0} 96H${w}" stroke="var(--line)"/><text x="0" y="16">${lab}</text><text x="0" y="100">0</text>`+days.map(([v],i)=>{const x=x0+i*slot+(slot-bw)/2,t=y(v),r=Math.min(4,bw/2,96-t);return `<rect data-i="${i}" x="${x0+i*slot}" y="0" width="${slot}" height="104" fill="transparent"/>`+(v?`<path pointer-events="none" d="M${x} 96V${t+r}q0 ${-r} ${r} ${-r}h${bw-2*r}q${r} 0 ${r} ${r}V96z" fill="var(--data)"/>`:'')}).join('')+`<text x="${x0}" y="115">${at(0)}</text><text x="${w}" y="115" text-anchor="end">hoy</text>`;
- const tip=$(id+'tip'),show=i=>tip.textContent=`${i===n-1?'Hoy':at(i)}: ${bytes(days[i][0])} de bajada, ${bytes(days[i][1])} de subida`;show(n-1);
- el.onpointerdown=el.onpointermove=e=>{const r=e.target.dataset?.i;if(r!==undefined)show(+r)}}
-function line(id,vals){const el=$(id),w=el.clientWidth;if(!w)return;const top=nice(Math.max(...vals.map(v=>v*8),1e5))/8,lab=spd(top),n=60,x=i=>w-6-(vals.length-1-i)*(w-6)/(n-1),y=v=>100-(v/top)*76;
- el.setAttribute('viewBox',`0 0 ${w} 120`);const pts=vals.map((v,i)=>`${x(i).toFixed(1)} ${y(v).toFixed(1)}`);
- el.innerHTML=`<path d="M0 24H${w}M0 100H${w}" stroke="var(--line)"/><text x="0" y="18">${lab}</text><text x="0" y="116">hace 5 min</text><text x="${w}" y="116" text-anchor="end">ahora</text>`+(pts.length>1?`<path d="M${pts.join('L')}L${x(vals.length-1)} 100L${x(0)} 100z" fill="var(--data)" opacity=".1"/><path d="M${pts.join('L')}" fill="none" stroke="var(--data)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`:'')+(pts.length?`<circle cx="${x(vals.length-1)}" cy="${y(vals.at(-1))}" r="4" fill="var(--data)" stroke="var(--card)" stroke-width="2"/>`:'')}
-
-// ---------- Navegación ----------
-function route(){const h=location.hash.slice(1),was=view;
- if(stage==='panel'){view=['usuarios','nuevo','usuario','alertas','ajustes'].includes(h)?h:'resumen';if(view==='usuario'&&!data.users.some(u=>u.id===uid))view='usuarios'}
- else if(stage==='home')view=['agregar','consola','perfil'].includes(h)?h:'servidores';
- else view=stage;
- VIEWS.forEach(v=>$('v-'+v).hidden=v!==view);const inside=stage==='panel',home=stage==='home';
- document.querySelector('nav').hidden=!inside&&!home;$('refresh').hidden=!inside&&view!=='servidores';$('top').hidden=!inside&&!home&&stage!=='setup';$('home').hidden=!inside;$('state').hidden=!inside;document.querySelector('header .logo').style.display=inside?'none':'';
- $('where').textContent=inside?servers.find(x=>x.id===sid)?.name||'Servidor':'Vigía';
- const tab={nuevo:'usuarios',usuario:'usuarios',agregar:'servidores'}[view]||view;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
- if(was!==view){scrollTo(0,0);sure='';document.querySelectorAll('input[type=password]').forEach(x=>x.value='');if(was==='usuario'){$('cred').hidden=true;$('ctext').textContent=''}}
- if(inside)draw();if(view==='servidores')drawServers();if(view==='perfil')drawProfile();drawConsoles()}
-function show(s){stage=s;clearTimeout(poll);tabs();route()}
-const goto=h=>{if(location.hash==='#'+h)route();else location.hash=h};
-
-// ---------- Conexión e instalación ----------
-async function start(){me=await api('session');if(me.state==='open')return home();$('hello').textContent=`Hola, ${me.name}`;$('finger').hidden=!(me.finger&&window.Native.hasFingerprint());show(me.state==='new'?'new':'lock');if(me.state==='locked'&&!$('finger').hidden)finger()}
-// Al bloquear se recarga la página: así no queda ningún dato en memoria ni en la pantalla.
-window.onLock=()=>{if(['','new','import','lock'].includes(stage))return;stage='';document.body.hidden=true;location.reload()};
-async function home(h=''){me=await api('session');servers=await api('servers');sid=0;data=null;history.replaceState(null,'','#'+h);show('home');look()}
-const finger=()=>ask(id=>window.Native.fingerprint(id,false)).then(()=>home()).catch(e=>fail('lerr',e.message));
-// Consulta cada servidor de la lista con su propia conexión.
-function look(){for(const s of servers){const c=checks[s.id]||(checks[s.id]={});if(c.busy)continue;c.busy=true;api('check',{id:s.id}).then(r=>{checks[s.id]={...r,at:Date.now()}}).catch(e=>{checks[s.id]={error:e.message}}).finally(()=>{if(view==='servidores')drawServers()})}drawServers()}
-async function enter(id){if(busy)return;lock(true);say('Conectando...');try{await opened(await api('connect',{id}))}catch(e){const s=servers.find(x=>x.id===id);if(!s)return;addForm(s);fail('aerr',e.message);$('msg').hidden=true}finally{lock(false)}}
-let edit=0;function addForm(s){edit=s?s.id:0;$('atitle').textContent=s?s.name:'Agregar servidor';$('sname').value=s?s.name:'';$('host').value=s?s.host:'';$('port').value=s?s.port:22;$('drop').hidden=!s;$('drop').textContent='Quitar de mi perfil';fail('aerr');goto('agregar')}
-async function opened(r){sid=r.id;system=r.system;host=servers.find(x=>x.id===sid).host;read=+(mem.get('read'+sid)||0);$('msg').hidden=true;if(r.state==='ready')await open();else offer(r.state)}
-async function open(){prev=null;hist=[];uhist={};take(await panel('status',{tz:tz()}));history.replaceState(null,'','#');show('panel');usual()}
-const usual=()=>{if(window.Native.canNotify&&!window.Native.canNotify()&&!mem.get('asked')){mem.set('asked',1);window.Native.askNotify()}};
-function offer(state){show('setup');$('ilog').hidden=true;$('install').hidden=false;const up=state==='outdated';$('ititle').textContent=up?'Actualización disponible':'Preparar servidor';
- $('itext').textContent=up?'Esta versión mejora tu servidor. Se conservan los usuarios; sus conexiones se cortan un momento.':`Conexión correcta con ${system}. Se instalará el panel, los puertos y la protección.`;$('install').textContent=up?'Actualizar':'Instalar';if(state==='running')watch()}
-async function install(){lock(true);try{await api('install');watch()}catch(e){say(e.message)}finally{lock(false)}}
-function watch(){show('setup');$('install').hidden=true;$('ilog').hidden=false;$('ititle').textContent='Instalando...';$('itext').textContent='Tarda unos minutos. Puedes salir: sigue en el servidor.';let bad=0;
- const id=sid,step=async()=>{if(sid!==id||view!=='setup')return;try{const p=await api('progress');bad=0;$('ilog').textContent=p.log||'Empezando...';$('ilog').scrollTop=1e6;
-   if(p.state==='done'){await open();say('Servidor listo');return}
-   if(p.state!=='running'){$('ititle').textContent='No se pudo instalar';$('itext').textContent='Revisa las últimas líneas. Puedes volver a intentarlo sin perder nada.';$('install').hidden=false;$('install').textContent='Intentar otra vez';return}
-  }catch(e){if(++bad>3)$('itext').textContent=e.message+' Sigo intentando...'}
-  poll=setTimeout(step,3000)};step()}
-
-// ---------- Datos ----------
-function take(d){const dt=prev?d.clock-prev.clock:0;
- // Con menos de 3 s entre lecturas la velocidad sale falsa: se mantiene la anterior.
- if(!prev||dt<0||dt>=3){let total=0;const next={};
-  for(const u of d.users){const p=prev?.users.find(x=>x.id===u.id),ok=p&&dt>0&&u.down>=p.down&&u.up>=p.up,r=ok?[(u.down-p.down)/dt,(u.up-p.up)/dt]:[0,0];next[u.id]=r;total+=r[0]+r[1];if(dt>0)uhist[u.id]=(uhist[u.id]||[]).concat(r[0]+r[1]).slice(-60)}
-  if(dt>0)hist=hist.concat(total).slice(-60);rates=next;prev=d}
- for(const u of d.users)rates[u.id]=rates[u.id]||[0,0];
- data=d;status('En línea','ok');window.Native.seen?.(sid,d.lastEvent)}
-async function refresh(quiet){if(busy||stage!=='panel')return;const id=sid;if(!quiet)lock(true);
- try{const d=await panel('status',{tz:tz()});if(stage!=='panel'||sid!==id)return;take(d);if(view!=='nuevo'||!quiet)draw()}catch(e){if(stage!=='panel'||sid!==id)return;status('Sin conexión','off');if(!quiet)say(e.message)}finally{if(!quiet)lock(false)}}
-async function act(work){if(busy)return;lock(true);try{await work()}catch(e){say(e.message)}
- try{take(await panel('status',{tz:tz()}))}catch{status('Sin conexión','off')}lock(false);if(stage==='panel')route()}
-
-// ---------- Pantallas ----------
-function draw(){if(!data)return;const cnt=s=>data.users.filter(u=>u.status===s).length,sum=k=>data.users.reduce((n,u)=>n+u[k],0),news=data.events.filter(e=>e.notify&&e.id>read).length;
- if(view==='alertas'&&data.lastEvent>read){read=data.lastEvent;mem.set('read'+sid,read)}else if(data.lastEvent<read){read=0;mem.set('read'+sid,0)}
- $('badge').hidden=!news||view==='alertas';$('badge').textContent=news>9?'9+':news;
- if(view==='resumen'){const [v,u]=speed(hist.at(-1)||0);$('speed').innerHTML=hist.length?`${v} <small>${u}</small>`:'<small>Midiendo...</small>';line('line',hist);
-  $('kpis').innerHTML=kpi([[sum('online'),'Conectados'],[`${cnt('ACTIVE')} <small>de ${data.users.length}</small>`,'Usuarios activos'],[bytes(sum('today')),'Consumo hoy'],[bytes(sum('month')),'Últimos 30 días']]);columns('days',data.days);
-  const top=[...data.users].filter(x=>x.today).sort((a,b)=>b.today-a.today).slice(0,5);
-  $('topusers').innerHTML=top.map(x=>`<div style="margin:9px 0"><div class="split" style="font-size:14px"><span>${esc(x.name)}</span><b>${bytes(x.today)}</b></div><div class="bar" style="display:block;margin:4px 0"><i style="display:block"><u style="width:${x.today/top[0].today*100}%"></u></i></div></div>`).join('')||'<p class="dim" style="margin:0">Nadie ha usado datos hoy.</p>';
-  $('res').innerHTML=[['CPU',data.cpu],['RAM',data.ram],['Disco',data.disk]].map(([n,x])=>`<div class="bar"><span>${n}</span><i><u style="width:${+x}%"></u></i><b>${Math.round(x)}%</b></div>`).join('')}
- if(view==='usuarios'){const q=$('find').value.trim().toLowerCase(),list=data.users.filter(u=>u.name.toLowerCase().includes(q));
-  $('users').innerHTML=list.map(u=>`<li><button class="row" data-u="${u.id}"><span><strong>${esc(u.name)}</strong><small class="dot ${esc(u.status)}">${NAMES[u.status]||esc(u.status)} · ${left(u.left)}</small></span><em>${u.online?spd(rates[u.id][0]+rates[u.id][1]):'Sin conexión'}<small>${bytes(u.today)} hoy</small></em></button></li>`).join('')||`<li class="dim" style="padding:18px 0">${q?'Nadie con ese nombre.':'Todavía no hay usuarios.'}</li>`}
- if(view==='usuario')drawUser();
- if(view==='alertas'){const on=window.Native.canNotify?.();$('ntext').textContent=on?'Notificaciones activas. Con la app cerrada, el teléfono revisa cada 15 minutos o más. Si no llegan, quita la restricción de batería a Vigía.':'Activa las notificaciones para enterarte con la app cerrada.';$('nbtn').hidden=on;
-  $('events').innerHTML=data.events.map(e=>`<li><div class="row"><span><strong>${esc(e.name)}</strong><small>${esc(e.text)}</small></span><em style="color:var(${e.notify?'--bad':'--dim'})">${e.count>1?num(e.count,0)+' veces':'1 vez'}<small>${date(e.at*1000)}</small></em></div></li>`).join('')||'<li class="dim" style="padding:18px 0">Sin alertas. Aquí verás los intentos bloqueados y las cuentas compartidas.</li>'}
- if(view==='ajustes'){if(document.activeElement!==$('limit')){$('limit').innerHTML=[1,2,3,5,data.limit,0].filter((n,i,a)=>a.indexOf(n)===i).map(n=>`<option value="${n}">${n||'Sin límite'}</option>`).join('');$('limit').value=data.limit}
-  if(document.activeElement!==$('rname')&&!$('rname').dataset.edit)$('rname').value=servers.find(x=>x.id===sid)?.name||'';if(document.activeElement!==$('domain')&&!$('domain').dataset.edit)$('domain').value=data.address;
-  $('sinfo').innerHTML=rows([['Dirección IP',ip()],['Sistema',system],['Puerto SSH',data.ports.ssh],['Puerto HTTP',data.ports.http],['Puerto SSL',data.ports.ssl],['Versión de la app','1.2']]);$('forget').textContent=sure==='forget'?'Toca otra vez':'Quitar'}}
-function drawServers(){const one=s=>{const c=checks[s.id]||{},d=c.status,st=c.error?['off',c.error]:c.state?['ok',{ready:'En línea',missing:'Sin instalar',outdated:'Actualización disponible',running:'Instalando'}[c.state]]:['','Consultando...'],news=d?d.events.filter(e=>e.notify&&e.id>+(mem.get('read'+s.id)||0)).length:0;
- return `<button class="srv" data-s="${s.id}"${busy?' disabled':''}><strong>${esc(s.name)}</strong><small class="dot ${st[0]}">${esc(st[1])}</small>${d?`<span class="nums"><span><small>Conectados</small><b>${d.users.reduce((n,u)=>n+u.online,0)}</b></span><span><small>Consumo hoy</small><b>${bytes(d.users.reduce((n,u)=>n+u.today,0))}</b></span><span><small>Alertas nuevas</small><b${news?' style="color:var(--bad)"':''}>${news}</b></span></span>`:''}</button>`};
- $('servers').innerHTML=servers.map(one).join('')||'<div class="card">Todavía no tienes servidores. Agrega el primero con su IP y su contraseña.</div>'}
-function drawProfile(){const has=window.Native.hasFingerprint();$('pname').textContent=me.name;$('usefinger').checked=me.finger;$('usefinger').disabled=!has&&!me.finger;$('fhelp').textContent=has?'Sirve cualquier huella registrada en este teléfono.':'Primero registra tu huella en los ajustes del teléfono.';$('hide').checked=hidden()}
-function drawUser(){const u=data.users.find(x=>x.id===uid);if(!u)return;const r=rates[uid]||[0,0],[v,t]=speed(r[0]+r[1]);$('uname').textContent=u.name;
- $('uspeed').innerHTML=!u.online?'<small>Sin conexión</small>':uhist[uid]?`${v} <small>${t}</small>`:'<small>Midiendo...</small>';line('uline',uhist[uid]||[]);
- $('ukpis').innerHTML=kpi([[spd(r[0]),'Bajada'],[spd(r[1]),'Subida'],[bytes(u.today),'Consumo hoy'],[bytes(u.month),'Últimos 30 días']]);
- if(usage?.id===uid)columns('udays',usage.days);
- const al=data.events.filter(e=>e.name===u.name&&e.notify).length;
- $('uinfo').innerHTML=rows([['Estado',NAMES[u.status]||u.status],[u.status==='EXPIRED'?'Venció':'Vence',date(u.expire)],['Tiempo',left(u.left)],['Dispositivos conectados',`${u.online} (${limit().toLowerCase()})`],['Alertas recientes',al]]);
- const b=(a,x,c='')=>`<button class="${c}" data-a="${a}"${busy?' disabled':''}>${x}</button>`;
- $('uacts').innerHTML=b('d30','Renovar 30 días','main')+b('d7','Renovar 7 días')+(u.status==='ACTIVE'?b('suspend','Suspender'):u.status==='SUSPENDED'?b('activate','Activar'):'')+b('reset','Nueva contraseña')+b('delete',sure==='delete'?'Toca otra vez':'Eliminar','bad')}
-async function loadUsage(){const id=uid;$('udays').innerHTML='';$('udaystip').textContent='';try{const d=await panel('usage',{id,tz:tz()});usage={id,days:d.days};if(view==='usuario')drawUser()}catch{}}
-function openUser(id){uid=id;goto('usuario');loadUsage()}
-function credentials(name,password,expire){const p=data.ports,a=address();$('ctext').textContent=`Servidor: ${a}\nUsuario: ${name}\nContraseña: ${password}\nVence: ${date(expire)}\nPuertos: SSH ${p.ssh}, HTTP ${p.http}, SSL ${p.ssl}\nDispositivos: ${limit()}\n\nPayload (puerto ${p.http}):\nGET / HTTP/1.1[crlf]Host: ${a}[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]`;$('cred').hidden=false;scrollTo(0,0)}
-function drawConsoles(){if(view!=='consola')return;$('consoles').innerHTML=!consoles?'':consoles.map(c=>`<div class="card"><h2>${esc(c.name||'PlayStation')}</h2><div class="big">${c.on?'Encendida':'En reposo'}</div><dl style="margin-top:12px">${rows([['Juego o app',c.game||(c.on?'Menú principal':'Ninguno')],['Modelo',c.type||'PS4'],['Versión del sistema',version(c.version)],['IP en tu casa',c.ip]])}</dl></div>`).join('')||'<div class="card">No encontré ninguna consola. Comprueba que esté encendida o en modo reposo, y en el mismo wifi que el celular.</div>'}
-const version=v=>/^\d{8}$/.test(v||'')?`${+v.slice(0,2)}.${v.slice(2,4)}`:v||'Sin dato';
-async function find(){mem.set('cip',$('cip').value.trim());try{consoles=await ask(id=>window.Native.findConsole(id,$('cip').value.trim()))}catch(e){say(e.message)}drawConsoles()}
-
-// ---------- Acciones ----------
-const form=(id,err,work)=>$(id).onsubmit=async e=>{e.preventDefault();if(busy)return;fail(err);lock(true);try{await work()}catch(x){fail(err,x.message)}finally{lock(false)}};
-const twice=(a,b)=>{if($(a).value!==$(b).value)throw new Error('Las contraseñas no son iguales')};
-form('create','nerr',async()=>{twice('npass','npass2');await api('create',{name:$('nname').value,password:$('npass').value});await home()});
-form('unlock','lerr',async()=>{try{await api('unlock',{password:$('pass').value});await home()}finally{$('pass').value=''}});
-form('import','ierr',async()=>{await api('restore',{text:copy,password:$('ipass').value});copy='';await home()});
-form('add','aerr',async()=>{$('enter').textContent='Conectando...';try{const r=await api('add',{name:$('sname').value,host:$('host').value,port:Number($('port').value)||0,password:$('password').value});$('sname').value=$('host').value=$('password').value='';$('port').value=22;servers=await api('servers');await opened(r)}finally{$('enter').textContent='Conectar'}});
-form('backup','berr',async()=>{const text=await api('backup',{password:$('bpass').value});$('bpass').value='';try{await ask(id=>window.Native.saveFile(id,'vigia-copia.vigia',text));say('Copia guardada')}catch(e){if(e.code!=='cancel')throw e}});
-form('change','cerr',async()=>{twice('cnew','cnew2');await api('password',{old:$('cold').value,new:$('cnew').value});$('cold').value=$('cnew').value=$('cnew2').value='';say('Contraseña cambiada. Las copias anteriores siguen con la antigua.')});
-form('rename','derr',async()=>{await api('rename',{id:sid,name:$('rname').value});delete $('rname').dataset.edit;servers=await api('servers');route();say('Nombre guardado')});
-$('rname').oninput=()=>$('rname').dataset.edit=1;
-$('goimport').onclick=async()=>{fail('nerr');try{copy=await ask(id=>window.Native.openFile(id));$('iname').textContent='Escribe la contraseña que tenías al guardarla';fail('ierr');show('import')}catch(e){fail('nerr',e.message)}};
-$('noimport').onclick=()=>{copy='';show('new')};$('finger').onclick=()=>{fail('lerr');finger()};
-$('wipe').onclick=async()=>{if(sure!=='wipe'){sure='wipe';$('wipe').textContent='Toca otra vez para borrar';return}await api('wipe');try{localStorage.clear()}catch{}$('wipe').textContent='Borrar perfil';fail('lerr');start()};
-$('usefinger').onchange=async e=>{const on=e.target.checked;try{me=await ask(id=>on?window.Native.fingerprint(id,true):window.Native.noFingerprint(id))}catch(x){say(x.message)}drawProfile()};
-$('locknow').onclick=()=>api('lock').then(window.onLock);
-$('goadd').onclick=()=>addForm();$('drop').onclick=async()=>{if(sure!=='drop'){sure='drop';$('drop').textContent='Toca otra vez';return}try{await api('remove',{id:edit});delete checks[edit];await home()}catch(e){fail('aerr',e.message)}};$('servers').onclick=e=>{const b=e.target.closest('button');if(b)enter(+b.dataset.s)};
-$('home').onclick=$('later').onclick=()=>home().catch(e=>say(e.message));
-$('install').onclick=$('again').onclick=install;$('refresh').onclick=()=>stage==='home'?look():refresh();
-$('forget').onclick=async()=>{if(sure!=='forget'){sure='forget';return draw()}try{await api('remove',{id:sid});delete checks[sid];await home()}catch(e){say(e.message)}};
-$('gonew').onclick=()=>{fail('uerr');goto('nuevo')};
-$('new').onsubmit=async e=>{e.preventDefault();if(busy)return;fail('uerr');lock(true);
- try{const r=await panel('create',{name:$('name').value.trim().toLowerCase(),days:Number($('days2').value)});$('name').value='';take(await panel('status',{tz:tz()}));const u=data.users.find(x=>x.name===r.name);lock(false);uid=u.id;view='';history.replaceState(null,'','#usuario');route();loadUsage();credentials(r.name,r.password,u.expire)}
- catch(x){fail('uerr',x.message)}finally{lock(false)}};
-$('users').onclick=e=>{const b=e.target.closest('button');if(b)openUser(+b.dataset.u)};
-$('uacts').onclick=e=>{const a=e.target.closest('button')?.dataset.a,u=data.users.find(x=>x.id===uid);if(!a||busy||!u)return;
- if(a==='delete'&&sure!=='delete'){sure='delete';return drawUser()}
- sure='';act(async()=>{const d={d7:7,d30:30}[a],r=await panel(d?'renew':a,d?{id:u.id,days:d}:{id:u.id});
-  if(a==='reset')credentials(u.name,r.password,u.expire);else say(a==='delete'?u.name+' eliminado':r.message);if(a==='delete')history.replaceState(null,'','#usuarios')})};
-$('limit').onchange=e=>{const n=+e.target.value;e.target.blur();act(async()=>{await panel('limit',{limit:n});say('Límite guardado')})};
-$('hide').onchange=e=>{mem.set('hide',e.target.checked?'1':'0')};
-$('domain').oninput=()=>$('domain').dataset.edit=1;
-$('addr').onsubmit=e=>{e.preventDefault();fail('derr');act(async()=>{try{await panel('address',{host:$('domain').value});delete $('domain').dataset.edit;say('Dominio guardado')}catch(x){fail('derr',x.message)}})};
-$('find').oninput=draw;$('nbtn').onclick=()=>window.Native.askNotify();window.onNotify=()=>draw();
-$('copy').onclick=()=>{window.Native.copy($('ctext').textContent);say('Copiado')};$('share').onclick=()=>window.Native.share($('ctext').textContent);
-$('cform').onsubmit=async e=>{e.preventDefault();if(busy)return;lock(true);await find();lock(false)};
-addEventListener('hashchange',route);addEventListener('resize',()=>draw());
-setInterval(()=>{if(!document.hidden)refresh(true)},5000);
-setInterval(()=>{if(!document.hidden&&view==='servidores')look()},60000);
-setInterval(()=>{if(!document.hidden&&view==='consola'&&consoles?.length&&!busy)find()},20000);
-if(location.hash)history.replaceState(null,'','#');
-$('cip').value=mem.get('cip')||'';start();
-</script></body></html>
+<script src="web.js"></script>
+<script src="app.js"></script>
+<script src="home.js"></script>
+</body></html>

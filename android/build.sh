@@ -20,16 +20,19 @@ for repo in https://repo1.maven.org https://maven-central.storage-download.googl
 done
 echo "$JSCH_SHA256  build/jsch.jar" | sha256sum -c --quiet
 
-cp assets/index.html build/assets/
+cp assets/* build/assets/
 ./bundle.sh build/assets
 
 "$TOOLS/aapt2" compile --dir res -o build/res.zip
 "$TOOLS/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A build/assets \
-    -0 gz --java build/gen -o build/app.apk build/res.zip
+    -0 gz --java build/gen --proguard build/keep.pro -o build/app.apk build/res.zip
 javac --release 11 -encoding UTF-8 -Xlint:-options -cp "$JAR:build/jsch.jar" \
     -d build/classes java/com/chomelo/panel/*.java build/gen/com/chomelo/panel/R.java
 jar cf build/classes.jar -C build/classes .
-"$TOOLS/d8" --release --min-api 26 --lib "$JAR" --output build/dex build/classes.jar build/jsch.jar
+# R8 quita lo que sobra y cambia los nombres internos, para que cueste más copiar la app.
+java -cp "$TOOLS/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 26 --lib "$JAR" \
+    --pg-conf build/keep.pro --pg-conf keep.pro --pg-map-output build/mapping.txt \
+    --output build/dex build/classes.jar build/jsch.jar
 (cd build/dex && zip -q ../app.apk classes*.dex)
 "$TOOLS/zipalign" -f -p 4 build/app.apk build/aligned.apk
 "$TOOLS/apksigner" sign --ks "$KEY" --ks-pass env:KEYSTORE_PASSWORD --out "$OUT" build/aligned.apk

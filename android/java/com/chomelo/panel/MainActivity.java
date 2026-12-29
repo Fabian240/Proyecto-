@@ -3,16 +3,27 @@ package com.chomelo.panel;
 import android.app.Activity;
 import android.app.NotificationManager;
 import android.content.ClipData;
+import android.content.ContentValues;
+import android.content.res.Configuration;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
+import android.nfc.NdefMessage;
+import android.nfc.NdefRecord;
+import android.nfc.NfcAdapter;
+import android.nfc.tech.Ndef;
+import android.nfc.tech.NdefFormatable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.provider.Settings;
+import android.util.Base64;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -37,7 +48,7 @@ public class MainActivity extends Activity {
 
     private final ExecutorService checks = Executors.newFixedThreadPool(3);
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final ExecutorService lan = Executors.newSingleThreadExecutor();
+    private final ExecutorService lan = Executors.newFixedThreadPool(2);
     private WebView web;
     private Api api;
     private long left; // cuándo se dejó de ver la app
@@ -50,12 +61,14 @@ public class MainActivity extends Activity {
         try {
             api = new Api(new Vault(this), asset("server.tar.gz"),
                     new String(asset("server.version"), "UTF-8").trim());
+            api.with(Phone.get(this).home, Phone.get(this).local);
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
         // Que el contenido no se vea en la lista de apps recientes.
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         web = new WebView(this);
+        look(getPreferences(MODE_PRIVATE).getString("theme", "dark"));
         setContentView(web);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -63,6 +76,7 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setBlockNetworkLoads(true);
+        settings.setTextZoom(Math.min(130, settings.getTextZoom()));
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -72,6 +86,25 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "Native");
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    /** Color de las barras del teléfono según la apariencia elegida. */
+    private void look(String theme) {
+        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        boolean dark = theme.equals("dark") || theme.equals("auto") && night;
+        int page = dark ? 0xFF121514 : 0xFFF4F5F4;
+        getWindow().setStatusBarColor(page);
+        getWindow().setNavigationBarColor(page);
+        web.setBackgroundColor(page);
+        web.setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        look(getPreferences(MODE_PRIVATE).getString("theme", "dark"));
     }
 
     private byte[] asset(String name) throws IOException {
@@ -186,6 +219,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         web.onPause();
+        stopTag();
     }
 
     @Override
@@ -204,26 +238,131 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private NfcAdapter reader;
+
+    private void stopTag() {
+        if (reader != null) reader.disableReaderMode(this);
+        reader = null;
+    }
+
+    /** Graba la etiqueta que se acerque para que encienda el Modo Gamer. */
+    private void writeTag(int id) {
+        NfcAdapter adapter = NfcAdapter.getDefaultAdapter(this);
+        if (adapter == null || !adapter.isEnabled()) {
+            answer(id, error("nfc", adapter == null ? "Este teléfono no tiene NFC" : "Enciende el NFC en los ajustes"));
+            return;
+        }
+        NdefMessage message = new NdefMessage(NdefRecord.createUri("vigia://gamer"),
+                NdefRecord.createApplicationRecord(getPackageName()));
+        reader = adapter;
+        adapter.enableReaderMode(this, tag -> {
+            String text;
+            try {
+                Ndef ndef = Ndef.get(tag);
+                if (ndef != null) {
+                    ndef.connect();
+                    if (!ndef.isWritable()) throw new IOException("protegida");
+                    ndef.writeNdefMessage(message);
+                    ndef.close();
+                } else {
+                    NdefFormatable blank = NdefFormatable.get(tag);
+                    if (blank == null) throw new IOException("no compatible");
+                    blank.connect();
+                    blank.format(message);
+                    blank.close();
+                }
+                text = result(JSONObject.NULL);
+            } catch (Exception e) {
+                text = error("nfc", "No pude grabarla. Prueba otra vez, o con otra etiqueta que no esté protegida.");
+            }
+            answer(id, text);
+            runOnUiThread(this::stopTag);
+        }, NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_NFC_F
+                | NfcAdapter.FLAG_READER_NFC_V, null);
+    }
+
     private final class Bridge {
         @JavascriptInterface
         public void call(final int id, final String op, final String args) {
-            (op.equals("check") ? checks : worker).execute(() -> {
+            boolean home = op.startsWith("home:");
+            (op.equals("check") ? checks : home ? lan : worker).execute(() -> {
                 String text = api.call(op, args);
-                if ((op.equals("connect") || op.equals("add")) && text.contains("\"ok\":true")) {
+                if ((op.equals("connect") || op.equals("add") || op.equals("home:addConsole")
+                        || op.equals("home:scan")) && text.contains("\"ok\":true")) {
                     AlertsJob.schedule(MainActivity.this);
                 }
-                if (op.equals("wipe")) AlertsJob.cancel(MainActivity.this);
+                if (home) Widgets.update(MainActivity.this);
+                if (op.equals("wipe")) {
+                    AlertsJob.cancel(MainActivity.this);
+                    Widgets.clear(MainActivity.this);
+                }
                 answer(id, text);
             });
         }
 
         @JavascriptInterface
-        public void findConsole(final int id, final String address) {
-            lan.execute(() -> {
+        public void theme(final String theme) {
+            runOnUiThread(() -> {
+                getPreferences(MODE_PRIVATE).edit().putString("theme", theme).apply();
+                look(theme);
+            });
+        }
+
+        /** Qué está encendido y qué permisos hay. */
+        @JavascriptInterface
+        public String modes() throws JSONException {
+            MainActivity a = MainActivity.this;
+            NfcAdapter nfc = NfcAdapter.getDefaultAdapter(a);
+            return new JSONObject().put("gamer", WatchService.gamer(a)).put("instant", WatchService.instant(a))
+                    .put("quiet", getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted())
+                    .put("battery", getSystemService(PowerManager.class)
+                            .isIgnoringBatteryOptimizations(getPackageName()))
+                    .put("wifi", Phone.get(a).wifi()).put("nfc", nfc != null).toString();
+        }
+
+        @JavascriptInterface
+        public void mode(final String action) {
+            runOnUiThread(() -> WatchService.send(MainActivity.this, action));
+        }
+
+        @JavascriptInterface
+        public void allow(final String what) {
+            runOnUiThread(() -> startActivity(what.equals("quiet")
+                    ? new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                    : new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:" + getPackageName()))));
+        }
+
+        @JavascriptInterface
+        public void tag(final int id) {
+            runOnUiThread(() -> writeTag(id));
+        }
+
+        @JavascriptInterface
+        public void noTag() {
+            runOnUiThread(MainActivity.this::stopTag);
+        }
+
+        /** Guarda el resumen como imagen en la galería y abre el menú de compartir. */
+        @JavascriptInterface
+        public void shareImage(final int id, final String base64) {
+            worker.execute(() -> {
                 try {
-                    answer(id, result(Console.find(address, 987, 1500)));
+                    if (Build.VERSION.SDK_INT < 29) throw new IOException("Android antiguo");
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Images.Media.DISPLAY_NAME, "vigia-semana.png");
+                    values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                    values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Vigia");
+                    Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                        out.write(Base64.decode(base64, Base64.DEFAULT));
+                    }
+                    startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("image/png")
+                            .putExtra(Intent.EXTRA_STREAM, uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null));
+                    answer(id, result(JSONObject.NULL));
                 } catch (Exception e) {
-                    answer(id, error("network", "No pude buscar. Revisa que estés en el wifi de tu casa."));
+                    answer(id, error("file", "No pude crear la imagen en este teléfono"));
                 }
             });
         }

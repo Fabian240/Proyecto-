@@ -23,6 +23,15 @@ final class Api {
     private Ssh ssh;
     private int current; // servidor al que está conectado ssh
     private volatile boolean unlocked;
+    private Home home;
+    private Local local;
+
+    /** Lo de la casa. Sin esto (en segundo plano) solo se manejan servidores. */
+    Api with(Home home, Local local) {
+        this.home = home;
+        this.local = local;
+        return this;
+    }
 
     /** bundle: los archivos del servidor en .tar.gz; version: su huella. */
     Api(Store store, byte[] bundle, String version) {
@@ -37,7 +46,8 @@ final class Api {
             try {
                 JSONObject data = new JSONObject(args);
                 // "check" usa su propia conexión: no debe esperar ni frenar a las demás.
-                answer.put("data", op.equals("check") ? check(data.getInt("id")) : locked(op, data));
+                answer.put("data", op.equals("check") ? check(data.getInt("id"))
+                        : op.startsWith("home:") ? local(op.substring(5), data) : locked(op, data));
                 answer.put("ok", true);
             } catch (Ssh.Failure e) {
                 answer.put("ok", false).put("code", e.code).put("error", e.getMessage());
@@ -48,6 +58,11 @@ final class Api {
             return "{\"ok\":false,\"code\":\"bug\",\"error\":\"Error de la app\"}";
         }
         return answer.toString();
+    }
+
+    private Object local(String op, JSONObject args) throws Exception {
+        if (!unlocked) throw new Ssh.Failure("locked", "Vigía está bloqueada");
+        return local.run(op, args);
     }
 
     private synchronized Object locked(String op, JSONObject args) throws Exception {
@@ -61,6 +76,9 @@ final class Api {
             case "unlock": return unlock(args.getString("password"));
             case "restore": return restore(args.getString("text"), args.getString("password"));
             case "wipe": return wipe();
+            case "cloudopen": return cloudOpen(args);
+            case "recover": return recover(args);
+            case "recovered": return recovered(args);
             default: break;
         }
         if (!unlocked) throw new Ssh.Failure("locked", "Vigía está bloqueada");
@@ -72,15 +90,36 @@ final class Api {
             case "add": return add(args);
             case "rename": return rename(args.getInt("id"), args.getString("name"));
             case "remove": return remove(args.getInt("id"));
-            case "connect": return connect(find(config(), args.getInt("id")));
+            case "connect": {
+                JSONObject state = connect(find(config(), args.getInt("id")));
+                if (state.getString("state").equals("ready")) sync(false);
+                return state;
+            }
             case "install": return install();
             case "progress": return progress();
+            case "usekey": return useKey(args.getInt("server"));
+            case "onlykey": return onlyKey(args.getInt("server"), args.getBoolean("on"));
+            case "exportusers":
+                verify(args.getString("password"));
+                need(args.getInt("server"));
+                return Secrets.encrypt(panel("export", new JSONObject()).toString(), args.getString("password"));
+            case "importusers":
+                need(args.getInt("server"));
+                return panel("import", new JSONObject(
+                        Secrets.decrypt(args.getString("text"), args.getString("password"))));
+            case "cloudon": return cloudOn(args.getInt("server"), args.getString("password"));
+            case "cloudoff": return cloudOff(args.getInt("server"));
+            case "cloudsync": return sync(true);
             case "panel":
                 // Evita que una orden tardía caiga en otro servidor.
-                if (args.getInt("server") != current) throw new Ssh.Failure("none", "Sin conexión");
+                need(args.getInt("server"));
                 return panel(args.getString("command"), args.getJSONObject("data"));
             default: throw new Ssh.Failure("bug", "Operación desconocida");
         }
+    }
+
+    private void need(int server) throws Ssh.Failure {
+        if (server == 0 || server != current) throw new Ssh.Failure("none", "Sin conexión");
     }
 
     // ---------- Perfil ----------
@@ -102,6 +141,8 @@ final class Api {
         return new JSONObject()
                 .put("state", profile == null ? "new" : unlocked ? "open" : "locked")
                 .put("name", profile == null ? "" : profile.getString("name"))
+                .put("cloud", config.has("cloud") && !config.getJSONObject("cloud").optString("url").isEmpty())
+                .put("cloudServer", config.has("cloud") ? config.getJSONObject("cloud").getInt("server") : 0)
                 .put("finger", config.optBoolean("finger"));
     }
 
@@ -183,29 +224,164 @@ final class Api {
     private Object password(String old, String fresh) throws Exception {
         JSONObject config = verify(old);
         String name = config.getJSONObject("profile").getString("name");
-        store.save(config.put("profile", profile(name, fresh)).toString());
-        return JSONObject.NULL;
+        config.put("profile", profile(name, fresh));
+        if (config.has("cloud")) Cloud.seal(config.getJSONObject("cloud"), fresh);
+        store.save(config.toString());
+        return config.has("cloud") ? sync(true) : JSONObject.NULL;
     }
 
     private String backup(String password) throws Exception {
-        JSONObject config = verify(password);
-        return Secrets.encrypt(new JSONObject().put("name", config.getJSONObject("profile").getString("name"))
-                .put("servers", config.getJSONArray("servers")).put("next", config.getInt("next"))
-                .toString(), password);
+        return Secrets.encrypt(contents(verify(password)), password);
+    }
+
+    /** Todo lo que se lleva una copia: servidores y lo de la casa. */
+    private String contents(JSONObject config) throws JSONException {
+        JSONObject all = new JSONObject().put("name", config.getJSONObject("profile").getString("name"))
+                .put("servers", config.getJSONArray("servers")).put("next", config.getInt("next"));
+        JSONObject cloud = config.optJSONObject("cloud");
+        if (cloud != null) {
+            // Para que el teléfono nuevo siga actualizando la misma nube.
+            JSONObject copy = new JSONObject();
+            for (String k : new String[]{"server", "key", "byCode", "url"}) copy.put(k, cloud.opt(k));
+            all.put("cloud", copy);
+        }
+        if (home != null) all.put("home", new JSONObject(home.export()));
+        return all.toString();
     }
 
     private JSONObject restore(String text, String password) throws Exception {
         if (config().has("profile")) throw new Ssh.Failure("locked", "Ya hay un perfil en este teléfono");
-        JSONObject config = new JSONObject(Secrets.decrypt(text, password));
+        return load(new JSONObject(Secrets.decrypt(text, password)), password);
+    }
+
+    private JSONObject load(JSONObject config, String password) throws Exception {
         config.put("profile", profile(config.getString("name"), password)).remove("name");
+        if (config.has("cloud")) Cloud.seal(config.getJSONObject("cloud"), password);
+        JSONObject house = (JSONObject) config.remove("home");
+        if (home != null && house != null) home.restore(house.toString());
         store.save(config.toString());
         unlocked = true;
         return session();
     }
 
+    // ---------- Nube ----------
+
+    /** Activa la nube en el servidor conectado. Devuelve el código de papel, que no se guarda. */
+    private JSONObject cloudOn(int server, String password) throws Exception {
+        JSONObject config = verify(password);
+        need(server);
+        String paper = Cloud.paper();
+        config.put("cloud", Cloud.setup(server, password, paper));
+        JSONObject state = push(config);
+        store.save(config.toString());
+        return state.put("paper", paper);
+    }
+
+    private JSONObject push(JSONObject config) throws Exception {
+        JSONObject cloud = config.getJSONObject("cloud");
+        JSONObject state = (JSONObject) panel("cloudsave", new JSONObject()
+                .put("user", config.getJSONObject("profile").getString("name"))
+                .put("salt", cloud.getString("salt")).put("token", cloud.getString("token"))
+                .put("byPassword", cloud.getString("byPassword")).put("byCode", cloud.getString("byCode"))
+                .put("blob", Secrets.encrypt(contents(config), cloud.getString("key"))));
+        cloud.put("dirty", false).put("at", System.currentTimeMillis()).put("url", state.getString("url"));
+        return state;
+    }
+
+    /** Actualiza la copia si toca. Si el servidor no responde, se intentará al volver a entrar. */
+    private JSONObject sync(boolean now) throws Exception {
+        JSONObject config = config();
+        JSONObject cloud = config.optJSONObject("cloud");
+        if (cloud == null) return new JSONObject().put("synced", false);
+        boolean old = System.currentTimeMillis() - cloud.optLong("at") > 12 * 3600000L;
+        if (!now && !old && !cloud.optBoolean("dirty")) return new JSONObject().put("synced", true);
+        try {
+            if (current != cloud.getInt("server")) {
+                if (!now) return new JSONObject().put("synced", false);
+                connect(find(config, cloud.getInt("server")));
+            }
+            push(config);
+        } catch (Ssh.Failure e) {
+            store.save(config.put("cloud", cloud.put("dirty", true)).toString());
+            return new JSONObject().put("synced", false).put("error", e.getMessage());
+        }
+        store.save(config.toString());
+        return new JSONObject().put("synced", true);
+    }
+
+    private Object cloudOff(int server) throws Exception {
+        need(server);
+        Object state = panel("cloudoff", new JSONObject());
+        JSONObject config = config();
+        config.remove("cloud");
+        store.save(config.toString());
+        return state;
+    }
+
+    /** En un teléfono nuevo: trae el perfil con el enlace, el usuario y la contraseña. */
+    private JSONObject cloudOpen(JSONObject args) throws Exception {
+        if (config().has("profile")) throw new Ssh.Failure("locked", "Ya hay un perfil en este teléfono");
+        String url = args.getString("url").trim();
+        String password = args.getString("password");
+        JSONObject ask = new JSONObject().put("user", args.getString("user").trim());
+        String salt = Cloud.post(url, "salt", ask).getString("salt");
+        JSONObject found = Cloud.post(url, "profile", ask.put("token", Cloud.token(password, salt)));
+        String key = Secrets.decrypt(found.getString("byPassword"), password);
+        return load(new JSONObject(Secrets.decrypt(found.getString("blob"), key)), password);
+    }
+
+    private JSONObject recover(JSONObject args) throws Exception {
+        JSONObject config = config();
+        String url = args.getString("url").trim();
+        String user = args.getString("user").trim();
+        if (config.has("profile")) {
+            // Con un perfil en el teléfono solo vale su propia nube, no la que escriba cualquiera.
+            JSONObject cloud = config.optJSONObject("cloud");
+            url = cloud == null ? "" : cloud.optString("url");
+            user = config.getJSONObject("profile").getString("name");
+            if (url.isEmpty()) throw new Ssh.Failure("form", "Este perfil no tiene la nube activada");
+        }
+        return Cloud.post(url, "recover", new JSONObject().put("user", user));
+    }
+
+    /** Código del correo y código de papel: hacen falta los dos. */
+    private JSONObject recovered(JSONObject args) throws Exception {
+        JSONObject config = config();
+        boolean here = config.has("profile");
+        strong(args.getString("password"));
+        String paper = Cloud.clean(args.getString("paper"));
+        if (paper.length() != 20) throw new Ssh.Failure("form", "El código de papel tiene 20 letras y números");
+        String url = here ? config.getJSONObject("cloud").getString("url") : args.getString("url").trim();
+        JSONObject found = pending != null ? pending
+                : Cloud.post(url, "recovered", new JSONObject().put("code", args.getString("code")));
+        pending = found; // el del correo sirve una vez; si falla el de papel no hay que pedir otro
+        String key;
+        try {
+            key = Secrets.decrypt(found.getString("byCode"), paper);
+        } catch (Ssh.Failure e) {
+            throw new Ssh.Failure("password", "El código de papel no es correcto");
+        }
+        pending = null;
+        String password = args.getString("password");
+        if (!here) return load(new JSONObject(Secrets.decrypt(found.getString("blob"), key)), password);
+        JSONObject cloud = config.getJSONObject("cloud");
+        if (!key.equals(cloud.getString("key"))) throw new Ssh.Failure("password", "Esa nube no es de este perfil");
+        config.put("profile", profile(config.getJSONObject("profile").getString("name"), password));
+        config.remove("fails");
+        config.remove("until");
+        Cloud.seal(cloud, password);
+        store.save(config.toString());
+        unlocked = true;
+        sync(true);
+        return session();
+    }
+
+    private JSONObject pending;
+
     private Object wipe() throws Exception {
         close();
         store.save(null);
+        if (home != null) home.clear();
         unlocked = false;
         return JSONObject.NULL;
     }
@@ -218,7 +394,8 @@ final class Api {
         for (int i = 0; i < all.length(); i++) {
             JSONObject s = all.getJSONObject(i);
             view.put(new JSONObject().put("id", s.getInt("id")).put("name", s.getString("name"))
-                    .put("host", s.getString("host")).put("port", s.getInt("port")));
+                    .put("host", s.getString("host")).put("port", s.getInt("port"))
+                    .put("key", s.has("identity")).put("only", s.optBoolean("only")));
         }
         return view;
     }
@@ -285,6 +462,7 @@ final class Api {
         for (int i = 0; i < all.length(); i++) {
             if (all.getJSONObject(i).getInt("id") != id) left.put(all.getJSONObject(i));
         }
+        if (config.has("cloud") && config.getJSONObject("cloud").getInt("server") == id) config.remove("cloud");
         store.save(config.put("servers", left).toString());
         return JSONObject.NULL;
     }
@@ -304,6 +482,49 @@ final class Api {
         }
     }
 
+    /** Entra desde ahora con una llave que solo tiene este teléfono (y sus copias cifradas). */
+    private Object useKey(int id) throws Exception {
+        need(id);
+        String[] pair = Ssh.newKey();
+        panel("key", new JSONObject().put("key", pair[1]));
+        JSONObject config = config();
+        JSONObject server = find(config, id).put("identity", pair[0]);
+        proof(server);
+        store.save(config.toString());
+        connect(server);
+        return JSONObject.NULL;
+    }
+
+    /** Comprueba que la llave abre por sí sola, sin la contraseña. */
+    private static void proof(JSONObject server) throws Exception {
+        Ssh probe = new Ssh(server.getString("host"), server.getInt("port"), "-",
+                server.optString("key", null), server.getString("identity"));
+        try {
+            probe.connect();
+        } catch (Ssh.Failure e) {
+            throw new Ssh.Failure(e.code, "La llave no funcionó; todo quedó como estaba. " + e.getMessage());
+        } finally {
+            probe.close();
+        }
+    }
+
+    private Object onlyKey(int id, boolean on) throws Exception {
+        need(id);
+        JSONObject config = config();
+        JSONObject server = find(config, id);
+        if (!server.has("identity")) throw new Ssh.Failure("form", "Primero activa la entrada con llave");
+        panel("onlykey", new JSONObject().put("on", on));
+        try {
+            if (on) proof(server);
+        } catch (Ssh.Failure e) {
+            panel("onlykey", new JSONObject().put("on", false)); // la conexión actual sigue abierta
+            throw e;
+        }
+        server.put("only", on);
+        store.save(config.toString());
+        return JSONObject.NULL;
+    }
+
     synchronized void close() {
         if (ssh != null) ssh.close();
         ssh = null;
@@ -313,7 +534,8 @@ final class Api {
     private JSONObject connect(JSONObject server) throws Exception {
         close();
         ssh = new Ssh(server.getString("host"), server.getInt("port"),
-                server.getString("password"), server.optString("key", null));
+                server.getString("password"), server.optString("key", null),
+                server.optString("identity", null));
         ssh.connect();
         server.put("key", ssh.hostKey());
         JSONObject state = state().put("id", server.getInt("id"));
@@ -379,7 +601,7 @@ final class Api {
     private Object panel(String command, JSONObject data) throws Exception {
         if (!command.matches("[a-z]+")) throw new Ssh.Failure("bug", "Orden no válida");
         Ssh.Result r = run("python3 " + DIR + "/panel.py " + command,
-                data.toString().getBytes(StandardCharsets.UTF_8), 60);
+                data.toString().getBytes(StandardCharsets.UTF_8), command.equals("wait") ? 300 : 90);
         check(r);
         JSONObject answer = new JSONObject(r.out.trim());
         if (!answer.getBoolean("ok")) throw new Ssh.Failure("server", answer.getString("error"));

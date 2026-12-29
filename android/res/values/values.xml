@@ -1,13 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Vigía</string>
-    <string name="alerts">Alertas de usuarios</string>
+    <string name="alerts">Alertas de servidores</string>
+    <string name="house">Casa y consolas</string>
+    <string name="running">Vigía despierta</string>
+    <string name="gamer">Modo Gamer</string>
+    <string name="refresh">Actualizar</string>
+    <string name="widget_console">Consola</string>
+    <string name="widget_ping">Ping</string>
+    <string name="widget_medium">Consola y Modo Gamer</string>
+    <string name="widget_large">Todo Vigía</string>
     <color name="brand">#0B6B69</color>
-    <color name="page">#F4F5F4</color>
-    <style name="App" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+    <color name="page">#121514</color>
+    <style name="App" parent="android:Theme.DeviceDefault.NoActionBar">
         <item name="android:statusBarColor">@color/page</item>
         <item name="android:navigationBarColor">@color/page</item>
         <item name="android:windowBackground">@color/page</item>
-        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

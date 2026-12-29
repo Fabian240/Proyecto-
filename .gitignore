@@ -19,3 +19,9 @@ venv/
 android/build/
 *.apk
 *.jks
+
+# Estado del servidor
+backups/
+cloud.json
+recover.json
+*.state

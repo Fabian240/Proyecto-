@@ -7,6 +7,7 @@ import json
 import pwd
 import subprocess
 import time
+from datetime import datetime, timezone
 
 import db
 from accounts import GROUP
@@ -25,6 +26,9 @@ TEXTS = {
     "mail": "intentó enviar correo directo, posible spam",
     "internal": "intentó entrar a servicios internos del servidor",
     "other": "intentó usar un puerto no permitido",
+    "quota": "llegó a su tope de datos del mes y quedó suspendido",
+    "quota80": "ya gastó el 80 % de sus datos del mes",
+    "expiring": "vence en menos de 3 días",
     "share": "parece compartir su cuenta: varios dispositivos se expulsan entre sí",
 }
 QUIET = {"other"}  # se ven en la lista, pero no llegan como notificación
@@ -134,6 +138,34 @@ def _event(name, what, port, count, at):
 def sharing(name):
     with db.conn:
         _event(name, "share", 0, 1, int(time.time()))
+
+
+def once(name, what, since):
+    """Anota un aviso si no se ha dado ya desde ese momento."""
+    if not db.conn.execute(
+        "SELECT 1 FROM events WHERE username=? AND kind=? AND first>=?", (name, what, since)
+    ).fetchone():
+        with db.conn:
+            _event(name, what, 0, 1, int(time.time()))
+
+
+def forget(name):
+    """Un usuario nuevo no hereda los avisos de otro que tuvo su nombre."""
+    with db.conn:
+        db.conn.execute("DELETE FROM events WHERE username=?", (name,))
+
+
+def month_start():
+    now = datetime.now(timezone.utc)
+    return int(datetime(now.year, now.month, 1, tzinfo=timezone.utc).timestamp())
+
+
+def month_totals():
+    """Bytes por usuario desde el día 1 del mes: {id: total}."""
+    return dict(db.conn.execute(
+        "SELECT user_id, SUM(down+up) FROM traffic WHERE hour>=? GROUP BY user_id",
+        (month_start() // 3600,),
+    ).fetchall())
 
 
 def prune():

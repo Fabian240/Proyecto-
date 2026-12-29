@@ -5,6 +5,7 @@ import com.jcraft.jsch.HostKey;
 import com.jcraft.jsch.HostKeyRepository;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.JSchException;
+import com.jcraft.jsch.KeyPair;
 import com.jcraft.jsch.Session;
 import com.jcraft.jsch.UserInfo;
 
@@ -45,7 +46,11 @@ final class Ssh {
     private String hostKey;
     private Session session;
 
-    Ssh(String host, int port, String password, String hostKey) {
+    /** Llave privada para entrar sin contraseña, o null. */
+    private final String identity;
+
+    Ssh(String host, int port, String password, String hostKey, String identity) {
+        this.identity = identity;
         this.host = host;
         this.port = port;
         this.password = password;
@@ -64,7 +69,12 @@ final class Ssh {
             session = jsch.getSession("root", host, port);
             session.setPassword(password.getBytes(StandardCharsets.UTF_8));
             session.setConfig("StrictHostKeyChecking", "yes");
-            session.setConfig("PreferredAuthentications", "password");
+            session.setConfig("PreferredAuthentications",
+                    identity == null ? "password" : "publickey,password");
+            if (identity != null) {
+                jsch.addIdentity("vigia", identity.getBytes(StandardCharsets.UTF_8), null, null);
+                session.setConfig("PubkeyAcceptedAlgorithms", "ecdsa-sha2-nistp256");
+            }
             // Solo algoritmos que todos los Android traen de serie.
             session.setConfig("kex",
                     "ecdh-sha2-nistp256,ecdh-sha2-nistp384,diffie-hellman-group14-sha256");
@@ -77,6 +87,17 @@ final class Ssh {
             close();
             throw explain(e);
         }
+    }
+
+    /** Crea un par de llaves: {privada, pública}. La privada no sale del teléfono. */
+    static String[] newKey() throws Exception {
+        KeyPair pair = KeyPair.genKeyPair(new JSch(), KeyPair.ECDSA, 256);
+        ByteArrayOutputStream secret = new ByteArrayOutputStream();
+        ByteArrayOutputStream open = new ByteArrayOutputStream();
+        pair.writePrivateKey(secret);
+        pair.writePublicKey(open, "vigia");
+        String[] parts = open.toString("UTF-8").trim().split(" ");
+        return new String[]{secret.toString("UTF-8"), parts[0] + " " + parts[1]};
     }
 
     void close() {

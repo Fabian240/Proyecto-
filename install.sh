@@ -26,6 +26,21 @@ apt-get -o DPkg::Lock::Timeout=300 update -q
 apt-get -o DPkg::Lock::Timeout=300 install -y -q \
     python3 python3-psutil python3-dotenv nftables openssl iproute2 procps
 
+# Quien falle muchas contraseñas de SSH queda bloqueado un rato. No es imprescindible.
+if apt-get -o DPkg::Lock::Timeout=300 install -y -q fail2ban python3-systemd; then
+    cat > /etc/fail2ban/jail.d/vigia.local <<EOF
+[sshd]
+enabled = true
+backend = systemd
+maxretry = 6
+findtime = 10m
+bantime = 15m
+EOF
+    systemctl enable fail2ban && systemctl restart fail2ban || echo "⚠️ fail2ban no arrancó"
+else
+    echo "⚠️ No se pudo instalar fail2ban; se sigue sin él"
+fi
+
 [ -f .env ] || printf 'TOKEN=\nADMIN_ID=\nMAX_CONNECTIONS=1\n' > .env
 chmod 600 .env
 

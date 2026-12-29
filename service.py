@@ -6,10 +6,12 @@ el panel no muestra como hecho algo que no ocurrió.
 import re
 import secrets
 import string
+import time
 from datetime import datetime, timedelta
 
 import accounts
 import db
+import monitor
 from config import SSH_ACCOUNTS
 
 MAX_DAYS = 3650
@@ -33,6 +35,7 @@ def create(username, password, expire):
         accounts.create(username, password, expire)
     try:
         db.create_user(username, password, expire)
+        monitor.forget(username)
     except Exception:
         # No dejar una cuenta SSH que el panel no conoce.
         if SSH_ACCOUNTS:
@@ -40,10 +43,10 @@ def create(username, password, expire):
         raise
 
 
-def suspend(user):
+def suspend(user, reason=""):
     if SSH_ACCOUNTS:
         accounts.disable(user["username"])
-    db.set_status(user["id"], db.SUSPENDED)
+    db.set_status(user["id"], db.SUSPENDED, reason)
     return "⛔ Usuario suspendido"
 
 
@@ -87,3 +90,45 @@ def remove(user):
     if SSH_ACCOUNTS and accounts.is_managed(user["username"]):
         accounts.delete(user["username"])
     db.delete_user(user["id"])
+
+
+def panic():
+    """Suspende a todos los activos. Devuelve cuántos."""
+    users = [u for u in db.get_users() if u["status"] == db.ACTIVE]
+    for user in users:
+        suspend(user, "panic")
+    return len(users)
+
+
+def calm():
+    """Reactiva solo a los que suspendió el botón de pánico."""
+    users = [u for u in db.get_users() if u["status"] == db.SUSPENDED and u["reason"] == "panic"]
+    for user in users:
+        activate(user)
+    return len(users)
+
+
+def check_quotas():
+    """Suspende a quien llegó a su tope del mes y lo reactiva cuando empieza otro."""
+    used = monitor.month_totals()
+    for user in db.get_users():
+        quota = user["quota"] * 10**9
+        spent = used.get(user["id"], 0)
+        if user["status"] == db.ACTIVE and quota:
+            if spent >= quota:
+                suspend(user, "quota")
+                monitor.once(user["username"], "quota", int(time.time()))
+            elif spent >= quota * 0.8:
+                monitor.once(user["username"], "quota80", monitor.month_start())
+        elif user["status"] == db.SUSPENDED and user["reason"] == "quota":
+            if not quota or spent < quota:
+                activate(user)
+
+
+def check_expiring():
+    """Avisa una vez de cada usuario al que le quedan menos de tres días."""
+    soon = db.now() + timedelta(days=3)
+    for user in db.get_users():
+        if user["status"] == db.ACTIVE and not user["trial"] and expiry_of(user) <= soon:
+            since = expiry_of(user) - timedelta(days=3)
+            monitor.once(user["username"], "expiring", int(since.timestamp()))
