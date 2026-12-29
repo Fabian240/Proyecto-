@@ -10,6 +10,7 @@ import pytest
 import accounts
 import bot
 import db
+import service
 import tasks
 from conftest import in_days
 from test_bot import run, uid
@@ -44,7 +45,7 @@ def system(monkeypatch):
     monkeypatch.setattr(grp, "getgrnam", getgrnam)
     monkeypatch.setattr(accounts.subprocess, "run", run_command)
     monkeypatch.setattr(accounts.time, "sleep", lambda _: None)
-    for module in (accounts, bot, tasks):
+    for module in (accounts, bot, service, tasks):
         monkeypatch.setattr(module, "SSH_ACCOUNTS", True)
     return fake
 
@@ -144,7 +145,7 @@ def test_connection_limit_keeps_newest(monkeypatch):
     killed = []
     processes = [types.SimpleNamespace(kill=lambda n=n: killed.append(n)) for n in range(3)]
     monkeypatch.setattr(accounts, "connections", lambda: {"ana": processes, "eva": processes[:1]})
-    accounts.enforce_limit()
+    assert accounts.enforce_limit() == ["ana", "ana"]
     assert killed == [0, 1]
     monkeypatch.setattr(accounts, "MAX_CONNECTIONS", 0)
     accounts.enforce_limit()

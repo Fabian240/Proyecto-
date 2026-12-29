@@ -21,6 +21,27 @@ CREATE TABLE users (
 """
 
 
+EXTRA = """
+CREATE TABLE IF NOT EXISTS traffic (
+    user_id INTEGER, hour INTEGER, down INTEGER, up INTEGER, PRIMARY KEY (user_id, hour)
+);
+CREATE TABLE IF NOT EXISTS meter (name TEXT PRIMARY KEY, value INTEGER);
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT, kind TEXT, port INTEGER, count INTEGER, first INTEGER, last INTEGER
+);
+"""
+
+
+# Columnas añadidas en la 1.3. reason dice por qué está suspendido: "quota", "panic" o a mano.
+COLUMNS = {
+    "quota": "INTEGER NOT NULL DEFAULT 0",  # GB al mes; 0 = sin tope
+    "speed": "INTEGER NOT NULL DEFAULT 0",  # Mbps; 0 = sin límite
+    "trial": "INTEGER NOT NULL DEFAULT 0",  # cuenta de prueba: se borra al vencer
+    "reason": "TEXT NOT NULL DEFAULT ''",
+}
+
+
 class UserExists(Exception):
     pass
 
@@ -102,6 +123,14 @@ def connect(path):
             conn.execute(SCHEMA)
     elif "id" not in columns:
         _migrate(conn, path)
+    conn.executescript(EXTRA)
+    columns = {r["name"] for r in conn.execute("PRAGMA table_info(users)")}
+    for name, kind in COLUMNS.items():
+        if name not in columns:
+            try:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {name} {kind}")
+            except sqlite3.OperationalError:
+                pass  # otro proceso la añadió a la vez
     return conn
 
 
@@ -145,9 +174,19 @@ def count_users(status=None):
     ).fetchone()[0]
 
 
-def set_status(user_id, status):
+def set_status(user_id, status, reason=""):
     with conn:
-        conn.execute("UPDATE users SET status=? WHERE id=?", (status, user_id))
+        conn.execute("UPDATE users SET status=?, reason=? WHERE id=?", (status, reason, user_id))
+
+
+def set_limits(user_id, quota, speed):
+    with conn:
+        conn.execute("UPDATE users SET quota=?, speed=? WHERE id=?", (quota, speed, user_id))
+
+
+def set_trial(user_id):
+    with conn:
+        conn.execute("UPDATE users SET trial=1 WHERE id=?", (user_id,))
 
 
 def set_password(user_id, password):
@@ -163,13 +202,14 @@ def renew_user(user_id, expire):
     status = ACTIVE if user["status"] == EXPIRED else user["status"]
     with conn:
         conn.execute(
-            "UPDATE users SET expire=?, status=? WHERE id=?",
+            "UPDATE users SET expire=?, status=?, trial=0 WHERE id=?",
             (expire.isoformat(), status, user_id),
         )
 
 
 def delete_user(user_id):
     with conn:
+        conn.execute("DELETE FROM traffic WHERE user_id=?", (user_id,))
         conn.execute("DELETE FROM users WHERE id=?", (user_id,))
 
 

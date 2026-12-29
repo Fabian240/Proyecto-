@@ -19,12 +19,12 @@ fail() { echo "❌ $1" >&2; exit 1; }
 command -v apt-get >/dev/null || fail "Solo funciona en Debian o Ubuntu"
 command -v sshd >/dev/null || fail "No está instalado el servidor OpenSSH"
 grep -Eqi '^\s*Include\s+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config ||
-    fail "/etc/ssh/sshd_config no carga sshd_config.d (necesitas Ubuntu 20.04+ o Debian 11+)"
+    fail "/etc/ssh/sshd_config no carga sshd_config.d (necesitas Ubuntu 22.04+ o Debian 12+)"
 
 echo "📚 Instalando paquetes..."
 if ! command -v nft >/dev/null || ! command -v openssl >/dev/null || ! command -v ss >/dev/null; then
-    apt-get update -q
-    apt-get install -y -q nftables openssl iproute2
+    apt-get -o DPkg::Lock::Timeout=300 update -q
+    apt-get -o DPkg::Lock::Timeout=300 install -y -q nftables openssl iproute2
 fi
 
 getent group "$GROUP" >/dev/null || groupadd --system "$GROUP"
@@ -86,23 +86,58 @@ cat > /etc/chomelo/firewall.nft <<EOF
 table inet chomelo
 delete table inet chomelo
 table inet chomelo {
+    # Consumo por usuario e intentos bloqueados: los lee monitor.py
+    set up { type uid; size 8192; flags dynamic; counter; }
+    set down { type mark; size 8192; flags dynamic; counter; }
+    set denied { type uid . inet_service; size 8192; flags dynamic,timeout; timeout 1h; counter; }
+    set denied_local { type uid . inet_service; size 8192; flags dynamic,timeout; timeout 1h; counter; }
+
+    chain deny {
+        tcp flags syn update @denied { meta skuid . tcp dport }
+        reject
+    }
+    chain deny_local {
+        tcp flags syn update @denied_local { meta skuid . tcp dport }
+        reject
+    }
+    # Las llena shaper.py: velocidad por usuario y desvío de DNS para los bloqueos.
+    chain limit_up { }
+    chain limit_down { }
+    chain dns_rules { }
+    chain dns {
+        type nat hook output priority -100; policy accept;
+        meta skgid $GID jump dns_rules
+    }
     chain panel {
+        # La marca permite reconocer después las respuestas de cada usuario.
+        ct mark set meta skuid
         tcp dport 53 accept
         udp dport 53 accept
+        # Tras el desvío, "oifname" sigue siendo la salida original: se mira la dirección.
+        ip daddr 127.0.0.1 meta l4proto { tcp, udp } th dport 5300 accept
         # Servicios internos del VPS y redes privadas
-        oifname "lo" reject
-        ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } reject
-        ip6 daddr { fc00::/7, fe80::/10 } reject
-        tcp dport { $ALLOWED_PORTS } accept
-        reject
+        oifname "lo" jump deny_local
+        ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } jump deny_local
+        ip6 daddr { fc00::/7, fe80::/10 } jump deny_local
+        tcp dport != { $ALLOWED_PORTS } jump deny
+        meta l4proto != tcp reject
+        jump limit_up
+        update @up { meta skuid }
     }
     chain output {
         type filter hook output priority 0; policy accept;
         # En positivo: el tráfico del propio kernel no tiene grupo y no debe entrar aquí.
         meta skgid $GID jump panel
     }
+    chain input {
+        type filter hook input priority 0; policy accept;
+        ct direction reply ct mark != 0 jump limit_down
+        ct direction reply ct mark != 0 update @down { ct mark }
+    }
 }
 EOF
+nft -c -f /etc/chomelo/firewall.nft ||
+    fail "El cortafuegos no es compatible con este sistema: usa Ubuntu 22.04+ o Debian 12+"
 cat > /etc/systemd/system/chomelo-firewall.service <<EOF
 [Unit]
 Description=Cortafuegos de las cuentas de Chomelo
@@ -138,6 +173,7 @@ EOF
 
 echo "🌐 Configurando los puertos HTTP y SSL..."
 install -m 755 tunnel.py /etc/chomelo/tunnel.py
+mkdir -p /etc/chomelo/acme
 if [ ! -f /etc/chomelo/tls.key ]; then
     openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=localhost" \
         -keyout /etc/chomelo/tls.key -out /etc/chomelo/tls.crt 2>/dev/null
@@ -170,6 +206,8 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 LimitNOFILE=65536
+# HUP: vuelve a leer el certificado sin cortar a nadie.
+ExecReload=/bin/kill -HUP \$MAINPID
 ExecStart=/usr/bin/python3 /etc/chomelo/tunnel.py $HTTP_PORT $TLS_PORT $INTERNAL_PORT /etc/chomelo/tls.crt /etc/chomelo/tls.key
 Restart=always
 RestartSec=3
@@ -178,8 +216,24 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
 
+# Panel web: solo local. Se entra por el puerto SSL, en /vigia/, cuando se activa la nube.
+cat > /etc/systemd/system/chomelo-web.service <<EOF
+[Unit]
+Description=Panel web de Vigía
+After=network.target chomelo-tunnel.service
+
+[Service]
+WorkingDirectory=$PWD
+ExecStart=/usr/bin/python3 web.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
 systemctl daemon-reload
-systemctl enable chomelo-firewall chomelo-sshd chomelo-tunnel
+systemctl enable chomelo-firewall chomelo-sshd chomelo-tunnel chomelo-web
 systemctl restart chomelo-firewall
 systemctl restart chomelo-sshd
 systemctl restart chomelo-tunnel
@@ -202,8 +256,9 @@ sed -i '/^SSH_ACCOUNTS=/d; /^SSH_PORT=/d; /^HTTP_PORT=/d; /^TLS_PORT=/d' .env
 printf 'SSH_ACCOUNTS=1\nSSH_PORT=%s\nHTTP_PORT=%s\nTLS_PORT=%s\n' \
     "$PORT" "$HTTP_PORT" "$TLS_PORT" >> .env
 systemctl restart chomelo
+systemctl restart chomelo-web
 sleep 3
-for service in chomelo-firewall chomelo-sshd chomelo-tunnel chomelo; do
+for service in chomelo-firewall chomelo-sshd chomelo-tunnel chomelo chomelo-web; do
     systemctl is-active --quiet "$service" ||
         fail "$service no arrancó. Revisa: journalctl -u $service -n 50"
 done

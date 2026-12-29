@@ -7,11 +7,15 @@ Acepta en ambos puertos SSH directo o precedido de un payload HTTP. El destino e
 siempre el SSH local: ignora el host que pida el payload, así que no es un proxy abierto.
 """
 import asyncio
+import re
 import signal
 import socket
 import ssl
 import sys
+from pathlib import Path
 
+ACME = Path("/etc/chomelo/acme/.well-known/acme-challenge")
+WEB_PORT = 8010
 MAX_CLIENTS = 2000
 MAX_PAYLOAD = 16384
 CHUNK = 65536
@@ -35,7 +39,34 @@ async def read_payload(reader, data):
             raise ConnectionError("payload no válido")
         data += more
     head, rest = data.split(b"\r\n\r\n", 1)
-    return head.split(b"\r\n", 1)[0], rest
+    return head, rest
+
+
+def acme(path):
+    """Respuesta para que Let's Encrypt compruebe que el dominio es de este servidor."""
+    name = path.rsplit(b"/", 1)[1].decode("ascii", "replace")
+    try:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,200}", name):
+            raise OSError
+        body = (ACME / name).read_bytes()
+        return b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s" % (len(body), body)
+    except OSError:
+        return b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+
+
+async def web(reader, writer, head, rest):
+    """Pasa la petición al panel web, añadiendo delante la IP real de quien pide."""
+    line, _, headers = head.partition(b"\r\n")
+    address = writer.get_extra_info("peername")[0].encode()
+    web_reader, web_writer = await asyncio.open_connection("127.0.0.1", WEB_PORT)
+    web_writer.write(line + b"\r\nX-Vigia-IP: " + address + b"\r\n" + headers + b"\r\n\r\n" + rest)
+    sending = asyncio.ensure_future(pipe(reader, web_writer))
+    try:
+        await asyncio.wait_for(pipe(web_reader, writer), 120)
+    finally:
+        sending.cancel()
+        await asyncio.gather(sending, return_exceptions=True)
+        web_writer.close()
 
 
 async def skip_to_ssh(reader, data):
@@ -65,7 +96,18 @@ async def handle(reader, writer, ssh_port):
         data = b""  # algunos clientes SSH esperan a que hable antes el servidor
 
     if data and not data.startswith(b"SSH-"):
-        line, data = await asyncio.wait_for(read_payload(reader, data), 20)
+        head, data = await asyncio.wait_for(read_payload(reader, data), 20)
+        line = head.split(b"\r\n", 1)[0]
+        words = line.split(b" ")
+        path = words[1] if len(words) == 3 else b""
+        secure = writer.get_extra_info("ssl_object") is not None
+        if path.startswith(b"/.well-known/acme-challenge/") and not secure:
+            writer.write(acme(path))
+            await writer.drain()
+            return
+        if secure and (path == b"/vigia" or path.startswith(b"/vigia/")):
+            await web(reader, writer, head, data)
+            return
         if line.upper().startswith(b"CONNECT "):
             writer.write(b"HTTP/1.1 200 Connection established\r\n\r\n")
         else:
@@ -107,6 +149,8 @@ async def main(http_port, tls_port, ssh_port, cert, key):
                                ssl=context, ssl_handshake_timeout=15)
     print(f"HTTP en {http_port}, SSL en {tls_port}", flush=True)
     stop = asyncio.Event()
+    asyncio.get_running_loop().add_signal_handler(
+        signal.SIGHUP, lambda: context.load_cert_chain(cert, key))
     for sig in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
     await stop.wait()

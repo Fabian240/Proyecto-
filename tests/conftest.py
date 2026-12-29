@@ -29,4 +29,5 @@ def in_days(days):
 @pytest.fixture(autouse=True)
 def clean_db():
     with db.conn:
-        db.conn.execute("DELETE FROM users")
+        for table in ("users", "traffic", "meter", "events"):
+            db.conn.execute(f"DELETE FROM {table}")

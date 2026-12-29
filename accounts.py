@@ -158,12 +158,18 @@ def connections():
 
 
 def enforce_limit():
-    """Deja las conexiones más nuevas, para que quien cambia de red pueda volver a entrar."""
+    """Deja las conexiones más nuevas, para que quien cambia de red pueda volver a entrar.
+
+    Devuelve los usuarios a los que cortó alguna.
+    """
+    cut = []
     if MAX_CONNECTIONS <= 0:
-        return
-    for processes in connections().values():
+        return cut
+    for name, processes in connections().items():
         for process in processes[:-MAX_CONNECTIONS]:
             try:
                 process.kill()
+                cut.append(name)
             except psutil.Error:
                 pass
+    return cut

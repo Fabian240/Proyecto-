@@ -1,10 +1,73 @@
 # Chomelo
 
-Panel de Telegram para llevar el registro de usuarios de un VPS: crear, renovar,
+Panel para llevar el registro de usuarios de un VPS: crear, renovar,
 suspender y eliminar usuarios, con vencimiento automático y estado del servidor.
 
 > **Alcance:** por defecto solo lleva el registro en su base de datos. Si ejecutas
 > `setup-ssh.sh`, también crea, bloquea y borra cuentas SSH reales en el VPS.
+
+## Vigía, la app de Android (la forma más fácil)
+
+La app instala y administra el servidor sola, por SSH y sin Telegram:
+
+1. Crea un droplet con **Ubuntu 24.04** y contraseña de root.
+2. Abre la app y crea tu perfil con usuario y contraseña.
+3. Toca **Agregar servidor**, escribe la IP y la contraseña, y toca **Instalar**.
+
+El perfil guarda todos tus servidores, cifrados en el teléfono. Se abre con contraseña o
+huella y se bloquea solo tras un minuto fuera de la app. La copia de seguridad es un
+archivo cifrado con tu contraseña: si la olvidas, nadie puede abrirlo. La app recuerda
+la identidad de cada servidor para detectar suplantaciones. En el servidor todo queda en `/opt/chomelo`.
+
+Sin servidor (todo se guarda en el teléfono):
+
+- **Consolas** en el mismo wifi: PS4, PS5 y Xbox responden si están encendidas; Xbox 360 y
+  Switch solo se llevan a mano. Diario de juego, metas, juegos, gastos, recordatorios y
+  batería del control. Los tiempos y la batería son **estimados**: la consola no los comparte,
+  ni tampoco su temperatura.
+- **Wifi e internet:** aparatos conectados, aviso de aparato nuevo, ping, velocidad y revisión
+  de por qué está lento. El consumo de cada aparato solo lo sabe el router.
+- **Memoria:** rutina, avisos de lo raro, resumen semanal y logros. Son reglas, no inteligencia
+  artificial, y se puede ver y borrar.
+- **Modo Gamer**, cuatro widgets, botón rápido y etiqueta NFC (`vigia://gamer`).
+
+Con un servidor:
+
+- **Consumo y velocidad** de cada usuario, por día y en vivo. Mide el tráfico entre el
+  servidor e internet; no guarda qué páginas visita nadie.
+- **Límites** de datos al mes y de velocidad, cuentas de prueba y botón de pánico.
+- **Alertas** por intentos en puertos de torrent, minería, correo o servicios internos, y
+  por cuentas compartidas. Se detectan por el puerto, así que son una pista, no una prueba.
+  Con la app cerrada, Android revisa cada 15 minutos o más; los avisos al instante mantienen
+  una conexión abierta y gastan algo de batería.
+- **Bloqueo** de juegos, anuncios o adultos por DNS. Ayuda, pero no es infalible.
+- **Nube:** el perfil se guarda cifrado en el servidor y se abre en `https://…/vigia/`. El
+  servidor no puede leerlo. Se recupera con un código por correo (Resend) **y** el código de papel.
+- **Llave SSH** en vez de contraseña, con fail2ban, reinicio y actualización desde la app.
+- **Dominio propio** para dar a los clientes en lugar de la IP. No la oculta del todo: un
+  dominio siempre se puede traducir a su IP.
+
+Para compilarla hace falta el SDK de Android (plataforma 34 y build-tools 35.0.0):
+
+```bash
+KEYSTORE_PASSWORD=... android/build.sh RUTA_SDK clave.jks vigia.apk
+```
+
+Usa la misma clave en cada versión: Android no deja actualizar una app firmada con otra.
+
+| Archivo | Qué hace |
+|---|---|
+| `android/assets/` | Pantallas: `app.js` (perfil y servidores), `home.js` (Inicio y Casa), `web.js` (navegador) |
+| `android/java/…/Home.java` | Memoria de la casa |
+| `panel.py` | Órdenes que la app envía al servidor |
+| `monitor.py` | Consumo y alertas |
+| `shaper.py`, `dnsfilter.py` | Límite de velocidad y bloqueo por categorías |
+| `cloud.py`, `web.py` | Perfil en la nube y su página |
+
+© 2026 Fabian. Todos los derechos reservados.
+
+El resto de este documento es para la instalación manual con el bot de Telegram.
+No mezcles las dos en el mismo servidor.
 
 ## Instalación
 
@@ -52,8 +115,8 @@ Las siguientes veces basta con `./update.sh`.
 
 ## Cuentas SSH reales (opcional)
 
-Para apps que se conectan por SSH, como HTTP Injector. Requiere Ubuntu 20.04+ o
-Debian 11+, con el bot ya funcionando:
+Para apps que se conectan por SSH, como HTTP Injector. Requiere Ubuntu 22.04+ o
+Debian 12+, con el bot ya funcionando:
 
 ```bash
 ./setup-ssh.sh

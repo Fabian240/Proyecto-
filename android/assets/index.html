@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<!-- Vigía. © 2026 Fabian. Todos los derechos reservados. -->
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' file:;style-src 'self' file: 'unsafe-inline';img-src 'self' data:;connect-src 'self'">
+<title>Vigía</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div id="splash" aria-hidden="true"></div>
+<header id="top"><button class="icon" id="home" aria-label="Volver"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><svg class="logo" viewBox="22 22 64 64"><rect x="22" y="22" width="64" height="64" rx="15" fill="#0b6b69"/><path d="M31 54C37 43 45 38 54 38S71 43 77 54C71 65 63 70 54 70S37 65 31 54Z" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round"/><circle cx="54" cy="54" r="9" fill="#fff"/><circle cx="54" cy="54" r="3.8" fill="#0b6b69"/></svg><b id="where">Vigía</b><span id="state"></span><button class="icon" id="search" aria-label="Buscar" hidden><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg></button><button class="icon" id="refresh" aria-label="Actualizar"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button></header>
+<main>
+<section id="v-new" class="gate" hidden><div class="biglogo"></div><h1>Vigía</h1><p class="dim">Crea tu perfil</p>
+<form id="create" class="f"><label>Usuario<input id="nname" autocomplete="off" maxlength="40"></label>
+<label>Contraseña<input id="npass" type="password" autocomplete="new-password" placeholder="8 caracteres o más"></label>
+<label>Repite la contraseña<input id="npass2" type="password" autocomplete="new-password"></label>
+<button class="main">Crear perfil</button></form>
+<p class="err" id="nerr" role="alert" hidden></p><p class="dim mt">Si la olvidas, solo podrás recuperarla con una copia o con tu nube.</p>
+<p class="mid"><button class="link" id="goimport">Abrir una copia de seguridad</button><br><button class="link" id="gocloud">Entrar con mi nube</button></p></section>
+<section id="v-import" class="gate" hidden><div class="biglogo"></div><h1>Tu copia</h1><p class="dim" id="iname"></p>
+<form id="import" class="f"><label>Contraseña de la copia<input id="ipass" type="password" autocomplete="off"></label><button class="main">Abrir</button></form><p class="err" id="ierr" role="alert" hidden></p><p class="mid"><button class="link" id="noimport">Volver</button></p></section>
+<section id="v-cloud" class="gate" hidden><div class="biglogo"></div><h1>Tu nube</h1><p class="dim">Trae tu perfil a este teléfono</p>
+<form id="cloudform" class="f"><label>Enlace de tu panel<input id="curl" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="https://.../vigia/"></label><label>Usuario<input id="cuser" autocomplete="off" maxlength="40"></label><label>Contraseña<input id="cpass" type="password" autocomplete="off"></label><button class="main">Entrar</button></form>
+<p class="err" id="clerr" role="alert" hidden></p><p class="mid"><button class="link" id="cforgot">Olvidé mi contraseña</button><br><button class="link" id="nocloud">Volver</button></p></section>
+<section id="v-recover" class="gate" hidden><div class="biglogo"></div><h1>Recuperar</h1><p class="dim" id="rtext"></p>
+<form id="recover" class="f"><label>Código del correo<input id="rcode" inputmode="numeric" autocomplete="off"></label><label>Código de papel<input id="rpaper" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><label>Contraseña nueva<input id="rpass" type="password" autocomplete="new-password"></label><label>Repítela<input id="rpass2" type="password" autocomplete="new-password"></label><button class="main">Recuperar</button></form>
+<p class="err" id="rerr" role="alert" hidden></p><p class="mid"><button class="link" id="norecover">Volver</button></p></section>
+<section id="v-lock" class="gate" hidden><div class="biglogo"></div><h1>Vigía</h1><p class="dim" id="hello"></p>
+<form id="unlock" class="f"><label data-web>Usuario<input id="wuser" autocomplete="username"></label><label>Contraseña<input id="pass" type="password" autocomplete="off"></label><button class="main">Entrar</button></form>
+<p class="err" id="lerr" role="alert" hidden></p><p class="mid"><button class="link" id="finger">Entrar con huella</button></p>
+<details class="mid" data-app><summary>Olvidé mi contraseña</summary><p id="cloudhelp" hidden><button class="mt" id="gorecover">Recuperarla con mi correo</button></p><p class="dim mt">Sin la nube, solo queda borrar el perfil de este teléfono y empezar de nuevo. Tus servidores no se tocan.</p><button class="bad" id="wipe">Borrar perfil</button></details></section>
+<section id="v-page" hidden></section>
+<section id="v-servidores" hidden><h1>Servidores</h1><div id="servers"></div><button class="main" id="goadd" style="width:100%">Agregar servidor</button><div id="needs" class="mt"></div></section>
+<section id="v-agregar" hidden><h1 id="atitle">Agregar servidor</h1><form id="add" class="card f"><label>Nombre<input id="sname" autocomplete="off" maxlength="40" placeholder="Por ejemplo, Principal"></label><label>Dirección IP<input id="host" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url"></label>
+<label>Contraseña del servidor<input id="password" type="password" autocomplete="off"></label>
+<details><summary>Opciones avanzadas</summary><label>Puerto SSH<input id="port" type="number" inputmode="numeric" value="22" min="1" max="65535"></label></details>
+<button class="main" id="enter">Conectar</button></form><p class="err" id="aerr" role="alert" hidden></p><button class="bad" id="drop" style="width:100%;margin-top:14px" hidden>Quitar de mi perfil</button></section>
+<section id="v-perfil" hidden><h1 id="pname"></h1>
+<div class="card"><h2>Apariencia</h2><div class="seg" id="themes"><button data-theme="dark">Oscuro</button><button data-theme="light">Claro</button><button data-theme="auto">Automático</button></div></div>
+<div class="card"><h2>Bloqueo</h2><label class="sw">Entrar con huella<input type="checkbox" id="usefinger"></label><p class="dim" id="fhelp" style="margin:4px 0 12px"></p><button id="locknow" style="width:100%">Bloquear ahora</button></div>
+<div class="card"><h2>Copia de seguridad</h2><p class="dim">Guarda tus servidores, consolas y listas en un archivo cifrado. Sirve para pasarlos a la tablet o a otro teléfono.</p><form id="backup" class="f"><label>Tu contraseña<input id="bpass" type="password" autocomplete="off"></label><button>Guardar copia</button></form><p class="err" id="berr" role="alert" hidden></p></div>
+<div class="card"><h2>Cambiar contraseña</h2><form id="change" class="f"><label>Actual<input id="cold" type="password" autocomplete="off"></label><label>Nueva<input id="cnew" type="password" autocomplete="new-password"></label><label>Repite la nueva<input id="cnew2" type="password" autocomplete="new-password"></label><button>Cambiar</button></form><p class="err" id="cerr" role="alert" hidden></p></div>
+<div class="card"><h2>Privacidad</h2><label class="sw">Ocultar las IP en la app<input type="checkbox" id="hide"></label></div>
+<div class="card"><h2>Segundo plano</h2><p class="dim">Android frena las apps cerradas. Sin esta restricción, los avisos y los widgets llegan mejor.</p><button id="battery" style="width:100%">Quitar la restricción de batería</button></div>
+<div class="card"><h2>Lo que Vigía sabe</h2><p class="dim">Ver y borrar lo que ha aprendido de tu casa.</p><button data-go="memoria" style="width:100%">Abrir la memoria</button></div>
+<div class="legal"><div class="biglogo"></div><b>Vigía 1.3</b><p class="dim" style="margin-top:4px">© 2026 Fabian<br>Todos los derechos reservados</p></div></section>
+<section id="v-setup" hidden><h1 id="ititle"></h1><div class="card"><p id="itext"></p><button class="main" id="install" style="width:100%"></button><pre id="ilog" hidden></pre></div><button id="later">Mis servidores</button></section>
+<section id="v-resumen" hidden>
+<div class="card"><div class="split"><div><h2>Velocidad total ahora</h2><div class="big" id="speed"></div></div></div><svg class="chart" id="line" role="img" aria-label="Velocidad en los últimos minutos"></svg></div>
+<div id="soon"></div><div class="kpis" id="kpis"></div><div id="cost" data-app></div>
+<div class="card"><h2>Descarga por día, últimos 14 días</h2><svg class="chart" id="days" role="img" aria-label="Descarga por día"></svg><div class="tip" id="daystip"></div></div>
+<div class="card"><h2>Mayor consumo hoy</h2><div id="topusers"></div></div>
+<div class="card"><h2>Recursos del servidor</h2><div id="res"></div></div>
+</section>
+<section id="v-usuarios" hidden><h1>Usuarios</h1><div class="tools"><input id="find" type="search" autocomplete="off" placeholder="Buscar" aria-label="Buscar"><button class="main" id="gonew">Nuevo</button></div><ul class="card list" id="users"></ul><div class="card"><h2>Botón de pánico</h2><p class="dim">Desconecta y suspende a todos los usuarios activos de una vez.</p><button class="bad" id="panic" style="width:100%"></button><button id="calm" style="width:100%;margin-top:10px" hidden>Volver a activarlos</button></div></section>
+<section id="v-nuevo" hidden><h1>Nuevo usuario</h1><form id="new" class="card" style="display:grid;gap:14px"><label>Nombre<input id="name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32"></label><label>Tipo de cuenta<select id="kind"><option value="">Normal</option><option value="1">Prueba de 1 hora</option><option value="2">Prueba de 2 horas</option></select></label><label id="dayslabel">Días de acceso<input id="days2" type="number" inputmode="numeric" min="1" max="3650" value="30"></label><p class="dim nomargin" id="trialhelp" hidden>Se borra sola cuando se acaba.</p><button class="main">Crear usuario</button></form><p class="err" id="uerr" role="alert" hidden></p></section>
+<section id="v-usuario" hidden><h1 id="uname"></h1>
+<div class="card" id="cred" hidden><h2>Datos de acceso</h2><p class="dim">La contraseña se guarda cifrada en el servidor: no se podrá volver a ver.</p><pre id="ctext"></pre><div class="acts"><button class="main" id="share">Compartir</button><button id="copy">Copiar</button></div></div>
+<div class="card"><h2>Velocidad ahora</h2><div class="big" id="uspeed"></div><svg class="chart" id="uline" role="img" aria-label="Velocidad del usuario"></svg></div>
+<div class="kpis" id="ukpis"></div>
+<div class="card"><h2>Descarga por día, últimos 30 días</h2><svg class="chart" id="udays" role="img" aria-label="Descarga diaria del usuario"></svg><div class="tip" id="udaystip"></div></div>
+<div class="card"><dl id="uinfo"></dl></div><form class="card f" id="limits"><h2 class="nomargin">Límites</h2><div id="quota"></div><label>Datos al mes en GB (0 es sin tope)<input id="qgb" type="number" inputmode="numeric" min="0" max="100000"></label><label>Velocidad en Mbps (0 es sin límite)<input id="qspeed" type="number" inputmode="numeric" min="0" max="10000"></label><button>Guardar límites</button></form><div class="acts" id="uacts"></div></section>
+<section id="v-alertas" hidden><h1>Alertas</h1><div class="card" id="notif"><p id="ntext"></p><button id="nbtn">Activar notificaciones</button><div data-app><label class="sw mt">Aviso inmediato<input type="checkbox" id="instant"></label><p class="dim nomargin">Avisa en segundos en vez de cada 15 minutos. Android mostrará un aviso fijo y gasta algo más de batería.</p></div></div><ul class="card list" id="events"></ul></section>
+<section id="v-ajustes" hidden><h1>Ajustes</h1>
+<form class="card f" id="rename" data-app><label>Nombre del servidor<input id="rname" autocomplete="off" maxlength="40"></label><button>Guardar nombre</button></form>
+<div class="card"><h2>Usuarios</h2><label>Dispositivos a la vez por cuenta<select id="limit"></select></label></div>
+<div data-app><div class="card" id="blocks"><h2>Bloquear a los clientes</h2><label class="sw">Juegos<input type="checkbox" data-b="games"></label><label class="sw">Anuncios<input type="checkbox" data-b="ads"></label><label class="sw">Páginas para adultos<input type="checkbox" data-b="adult"></label><p class="dim nomargin">Bloquea lo más conocido. Una app con su propio DNS cifrado puede saltárselo.</p></div>
+<div class="card" id="nube"></div>
+<div class="card" id="llave"></div>
+<div class="card"><h2>Privacidad</h2><form id="addr" style="display:grid;gap:12px"><label>Dominio para clientes<input id="domain" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="vpn.midominio.com"></label><button>Guardar dominio</button></form>
+<p class="err" id="derr" role="alert" hidden></p><p class="dim" style="margin:10px 0 0">Tus clientes recibirán el dominio en lugar de la IP. Quien sepa de redes puede averiguar a qué IP apunta.</p></div>
+<div class="card"><h2>Copia de los usuarios</h2><p class="dim">Llévate los usuarios a otro droplet con sus mismas contraseñas. El servidor guarda además una copia diaria.</p><form id="ubackup" class="f"><label>Tu contraseña<input id="ubpass" type="password" autocomplete="off"></label><div class="acts"><button>Guardar copia</button><button type="button" id="uimport">Traer copia</button></div></form><p class="err" id="uberr" role="alert" hidden></p></div>
+<form class="card f" id="price"><h2 class="nomargin">Gasto</h2><label>Precio al mes en dólares<input id="usd" type="number" inputmode="decimal" min="0" step="0.01" placeholder="6"></label><button>Guardar precio</button></form>
+<div class="card"><h2>Servidor</h2><dl id="sinfo"></dl><p class="dim mt" id="upstate"></p><div class="acts"><button id="upgrade">Actualizar sistema</button><button id="reboot">Reiniciar</button></div></div>
+<div class="acts"><button id="again">Reparar</button><button class="bad" id="forget">Quitar</button></div>
+<p class="dim" style="margin-top:12px">Quitar borra el servidor de tu perfil, pero sigue encendido y cobrando hasta que lo destruyas en tu proveedor.</p></div></section>
+</main>
+<div id="msg" role="status" hidden></div>
+<nav aria-label="Secciones" hidden><div id="tabs"></div></nav>
+<script src="web.js"></script>
+<script src="app.js"></script>
+<script src="home.js"></script>
+</body></html>

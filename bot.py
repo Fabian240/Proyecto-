@@ -1,8 +1,6 @@
 import asyncio
 import logging
 import re
-import secrets
-import string
 from datetime import datetime, timedelta
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -21,6 +19,7 @@ from telegram.ext import (
 
 import accounts
 import db
+import service
 from config import (
     ADMIN_ID,
     BOT_TOKEN,
@@ -38,16 +37,8 @@ log = logging.getLogger(__name__)
 USERNAME, PASSWORD, DAYS = range(3)
 
 PAGE_SIZE = 8
-MAX_DAYS = 3650
 RENEW_DAYS = 30
-USERNAME_RE = re.compile(r"[A-Za-z0-9_.-]{3,32}")
-PASSWORD_RE = re.compile(r"[!-~]{8,64}")  # ASCII visible, sin espacios
 ICONS = {db.ACTIVE: "🟢", db.SUSPENDED: "⛔", db.EXPIRED: "⌛"}
-
-
-def gen_pass(length=12):
-    alphabet = string.ascii_letters + string.digits
-    return "".join(secrets.choice(alphabet) for _ in range(length))
 
 
 def button(text, data):
@@ -196,59 +187,16 @@ def user_screen(user, note=""):
     return text, InlineKeyboardMarkup(keyboard)
 
 
-def expiry_of(user):
-    return datetime.fromisoformat(user["expire"])
+def new_password(user):
+    return f"🔑 NUEVA CONTRASEÑA: {service.reset(user)}\nGuárdala: no se volverá a mostrar."
 
 
-def suspend(user):
-    if SSH_ACCOUNTS:
-        accounts.disable(user["username"])
-    db.set_status(user["id"], db.SUSPENDED)
-    return "⛔ Usuario suspendido"
-
-
-def activate(user):
-    # Si venció mientras estaba suspendido, no debe quedar activo.
-    if expiry_of(user) <= db.now():
-        db.set_status(user["id"], db.EXPIRED)
-        return "⌛ Ya venció: renuévalo para activarlo"
-    if SSH_ACCOUNTS:
-        accounts.enable(user["username"], expiry_of(user))
-    db.set_status(user["id"], db.ACTIVE)
-    return "✅ Usuario activado"
-
-
-def renew(user):
-    # Suma días desde el vencimiento, o desde hoy si ya venció.
-    expire = max(db.now(), expiry_of(user)) + timedelta(days=RENEW_DAYS)
-    if SSH_ACCOUNTS and user["status"] != db.SUSPENDED:
-        accounts.enable(user["username"], expire)
-    db.renew_user(user["id"], expire)
-    return f"✅ Renovado {RENEW_DAYS} días"
-
-
-def reset(user):
-    name, password = user["username"], gen_pass()
-    if SSH_ACCOUNTS:
-        if accounts.exists(name):
-            accounts.set_password(name, password)
-        else:
-            # Usuario anterior a las cuentas SSH
-            accounts.create(name, password, expiry_of(user))
-            if user["status"] != db.ACTIVE:
-                accounts.disable(name)
-    db.set_password(user["id"], password)
-    return f"🔑 NUEVA CONTRASEÑA: {password}\nGuárdala: no se volverá a mostrar."
-
-
-def remove(user):
-    # Una cuenta ajena al panel nunca se toca, pero su ficha sí se puede quitar.
-    if SSH_ACCOUNTS and accounts.is_managed(user["username"]):
-        accounts.delete(user["username"])
-    db.delete_user(user["id"])
-
-
-ACTIONS = {"suspend": suspend, "activate": activate, "renew": renew, "reset": reset}
+ACTIONS = {
+    "suspend": service.suspend,
+    "activate": service.activate,
+    "renew": lambda user: service.renew(user, RENEW_DAYS),
+    "reset": new_password,
+}
 
 
 def user_action(action, uid):
@@ -263,7 +211,7 @@ def user_action(action, uid):
         ])
     try:
         if action == "confirm":
-            remove(user)
+            service.remove(user)
             text, keyboard = users_screen(0)
             return f"🗑 {user['username']} eliminado\n\n{text}", keyboard
         note = ACTIONS[action](user) if action in ACTIONS else ""
@@ -326,7 +274,7 @@ async def create_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def create_username(update: Update, context: ContextTypes.DEFAULT_TYPE):
     username = update.message.text.strip()
-    if not USERNAME_RE.fullmatch(username):
+    if not service.USERNAME_RE.fullmatch(username):
         await update.message.reply_text(
             "❌ Usa de 3 a 32 letras, números, punto, guion o guion bajo:"
         )
@@ -349,8 +297,8 @@ async def create_username(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def create_password(update: Update, context: ContextTypes.DEFAULT_TYPE):
     password = update.message.text.strip()
     if password.lower() == "auto":
-        password = gen_pass()
-    elif not PASSWORD_RE.fullmatch(password):
+        password = service.gen_pass()
+    elif not service.PASSWORD_RE.fullmatch(password):
         await update.message.reply_text(
             "❌ Usa de 8 a 64 caracteres, sin espacios ni acentos (o AUTO):"
         )
@@ -363,8 +311,8 @@ async def create_password(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def create_days(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text.strip()
-    if not re.fullmatch(r"[0-9]{1,4}", text) or not 1 <= int(text) <= MAX_DAYS:
-        await update.message.reply_text(f"❌ Envía un número entre 1 y {MAX_DAYS}:")
+    if not re.fullmatch(r"[0-9]{1,4}", text) or not 1 <= int(text) <= service.MAX_DAYS:
+        await update.message.reply_text(f"❌ Envía un número entre 1 y {service.MAX_DAYS}:")
         return DAYS
 
     days = int(text)
@@ -373,15 +321,7 @@ async def create_days(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     expire = db.now() + timedelta(days=days)
     try:
-        if SSH_ACCOUNTS:
-            accounts.create(username, password, expire)
-        try:
-            db.create_user(username, password, expire)
-        except Exception:
-            # No dejar una cuenta SSH que el panel no conoce.
-            if SSH_ACCOUNTS:
-                accounts.delete(username)
-            raise
+        service.create(username, password, expire)
     except (accounts.AccountError, db.UserExists) as e:
         log.warning("No se pudo crear a %s: %s", username, e)
         reason = "ya existe" if isinstance(e, db.UserExists) else e

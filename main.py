@@ -1,10 +1,8 @@
+import asyncio
 import logging
 
-from telegram import Update
-
 from accounts import check_setup
-from bot import build_bot
-from config import check_bot_config
+from config import BOT_TOKEN, check_bot_config
 
 if __name__ == "__main__":
     logging.basicConfig(
@@ -15,6 +13,14 @@ if __name__ == "__main__":
 
     check_bot_config()
     check_setup()
-    build_bot().run_polling(
-        allowed_updates=[Update.MESSAGE, Update.CALLBACK_QUERY]
-    )
+    if BOT_TOKEN:
+        # Se importa aquí para que sin bot no haga falta instalar la librería.
+        from telegram import Update
+
+        from bot import build_bot
+
+        build_bot().run_polling(allowed_updates=[Update.MESSAGE, Update.CALLBACK_QUERY])
+    else:
+        from tasks import run_without_bot
+
+        asyncio.run(run_without_bot())
