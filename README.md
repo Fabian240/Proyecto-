@@ -43,6 +43,9 @@ Sin servidor (todo se guarda en el teléfono):
 - **Día a día:** dónde quedé, retos, cápsulas, pendientes, pagos, compras, ahorro y ofertas (abre la
   PS Store; el precio se mira allí).
 
+**Anotado para la próxima versión:** conectar Spotify con su API oficial (PKCE, sin secreto en la app
+y con vuelta a `http://127.0.0.1:8765/callback`) para ver canción y carátula sin leer notificaciones.
+
 Con un servidor:
 
 - **Consumo y velocidad** de cada usuario, por día y en vivo. Mide el tráfico entre el
