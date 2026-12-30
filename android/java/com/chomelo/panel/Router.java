@@ -115,4 +115,60 @@ final class Router {
     private static boolean good(String ip, String net, String gateway) {
         return ip.startsWith(net) && !ip.equals(gateway) && !ip.endsWith(".0") && !ip.endsWith(".255");
     }
+
+    /** Convierte los bytes que cuenta el router en Mbps, con lo que pasó en los últimos segundos. */
+    static final class Meter {
+        private static final long WINDOW = 15_000;
+        private static final long WRAP = 1L << 32; // muchos routers cuentan solo hasta 4 GB
+        private final java.util.Map<String, java.util.ArrayDeque<long[]>> seen = new java.util.TreeMap<>();
+
+        /** Cada puerto con down y up en Mbps y got en bytes; vacío mientras falta la segunda lectura. */
+        JSONArray add(JSONObject page) throws JSONException {
+            JSONArray out = new JSONArray();
+            JSONArray ports = page.optJSONArray("traffic");
+            long at = page.optLong("stamp");
+            for (int i = 0; ports != null && i < ports.length(); i++) {
+                JSONObject p = ports.getJSONObject(i);
+                long down;
+                long up;
+                try {
+                    down = Long.parseLong(p.getString("down"));
+                    up = Long.parseLong(p.getString("up"));
+                } catch (NumberFormatException e) {
+                    continue;
+                }
+                String name = p.getString("name");
+                java.util.ArrayDeque<long[]> all = seen.computeIfAbsent(name, k -> new java.util.ArrayDeque<>());
+                long[] last = all.peekLast(); // hora, contadores y total sumado de cada lado
+                if (last == null) {
+                    all.add(new long[]{at, down, up, 0, 0});
+                    continue;
+                }
+                if (at > last[0]) {
+                    long more = grown(last[1], down, at - last[0]);
+                    long sent = grown(last[2], up, at - last[0]);
+                    if (more < 0 || sent < 0) { // el contador volvió a empezar
+                        all.clear();
+                        all.add(new long[]{at, down, up, last[3], last[4]});
+                        continue;
+                    }
+                    all.add(new long[]{at, down, up, last[3] + more, last[4] + sent});
+                    while (all.size() > 2 && at - all.peekFirst()[0] > WINDOW) all.removeFirst();
+                }
+                long[] first = all.peekFirst();
+                last = all.peekLast();
+                double time = last[0] - first[0];
+                if (time < 1000) continue;
+                out.put(new JSONObject().put("name", name).put("down", (last[3] - first[3]) * 8 / time / 1000)
+                        .put("up", (last[4] - first[4]) * 8 / time / 1000).put("got", last[3]));
+            }
+            return out;
+        }
+
+        /** Lo que creció el contador, o -1 si no tiene sentido para un puerto de 1000 Mbps. */
+        private static long grown(long before, long now, long millis) {
+            long more = now >= before ? now - before : before < WRAP ? now + WRAP - before : -1;
+            return more <= millis * 150_000 + 5_000_000 ? more : -1;
+        }
+    }
 }

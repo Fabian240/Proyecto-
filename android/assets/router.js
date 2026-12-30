@@ -1,6 +1,6 @@
 // Lee la página del router. Solo navega y lee: nunca guarda ni aplica nada.
 // clave: '' o la contraseña, que se escribe una sola vez. tour: si puede pasar de página.
-// goal: '' para leer, 'guest' o 'reboot' para dejar a la persona en esa página. report: describe la página.
+// goal: '' para leer, 'live' para el consumo por puerto, 'guest' o 'reboot' para dejar a la persona en esa página. report: describe la página.
 (function(password,tour,goal,report){'use strict';
 const docs=[],add=w=>{try{if(w.document&&w.document.body)docs.push(w.document);for(let i=0;i<w.frames.length;i++)add(w.frames[i])}catch(e){}};add(window);
 const css=e=>e.ownerDocument.defaultView.getComputedStyle(e),seen=e=>e.getClientRects().length>0&&css(e).visibility!=='hidden';
@@ -31,11 +31,32 @@ if(report){ // Solo la forma de la página: sin valores y con los números tapad
  const clean=t=>String(t||'').replace(/\d/g,'#').slice(0,40);
  out.shape=docs.map(d=>[...d.querySelectorAll('input,button,a,li,frame,iframe,[onclick]')].slice(0,90).map(e=>[e.tagName,e.type||'',clean(e.id),clean(e.name),clean(e.className&&e.className.baseVal===undefined?e.className:''),e.tagName==='INPUT'&&!/button|submit/.test(e.type)?'':clean(text(e)),seen(e)?'':'oculto'].join('|')));delete out.rows;delete out.hosts;delete out.light;return JSON.stringify(out)}
 // Toques por su texto exacto y una vez cada uno. Ninguno guarda, reinicia ni cambia algo.
-const once=top.__vigia=top.__vigia||{looks:0};once.looks++;
+// El consumo pasa por varias páginas: lo tocado se recuerda en la sesión de esta ventana.
+const live=goal==='live',keep=()=>{if(live)try{sessionStorage.setItem('vigia',JSON.stringify(once))}catch(e){}};
+let past=null;if(live)try{past=JSON.parse(sessionStorage.getItem('vigia'))}catch(e){}
+const once=live?past||{looks:0}:top.__vigia=top.__vigia||{looks:0};once.looks++;
 const has=out.rows.some(r=>/^LAN ?[1-4]$/i.test(r[0]));
-const tap=(name,re)=>{if(once[name])return false;for(const d of docs)for(const e of d.querySelectorAll('a,li,span,div,button,td,p,img')){if(!e.children.length&&re.test(text(e)||e.textContent.trim())){once[name]=1;out.moved=name;e.click();return true}}return false};
+const tap=(name,re)=>{if(once[name])return false;for(const d of docs)for(const e of d.querySelectorAll('a,li,span,div,button,td,p,img')){if(!e.children.length&&re.test(text(e)||e.textContent.trim())){once[name]=1;out.moved=name;keep();e.click();return true}}return false};
 const ADV=/^(configuraci[oó]n avanzada|advanced (settings?|configuration))$/i;
-if(tour&&inside){if(goal==='guest')tap('invitados',/^wi-?fi (de )?invitados$/i);
+/** La tabla como se ve, repitiendo las celdas que ocupan varias filas o columnas. */
+const grid=t=>{const g=[];[...t.rows].forEach((r,y)=>{g[y]=g[y]||[];let x=0;for(const c of r.cells){while(g[y][x]!==undefined)x++;const v=(c.innerText||c.textContent).replace(/\s+/g,' ').trim();for(let j=0;j<Math.min(c.rowSpan||1,9);j++)for(let i=0;i<Math.min(c.colSpan||1,12);i++)(g[y+j]=g[y+j]||[])[x+i]=v}});return g};
+const PORT=/^LAN ?[1-4]$/i,SENT=/sent|transmi|\btx\b|enviad/i,GOT=/receiv|\brx\b|recibid/i,bytes=v=>/^\d[\d.,]*$/.test(v||'')?v.replace(/\D/g,''):'';
+/** Bytes de cada puerto. Lo que el router envía por el puerto es lo que baja el aparato. */
+const traffic=d=>{const out={};for(const t of d.querySelectorAll('table')){if(t.querySelector('table'))continue;const g=grid(t),put=(p,k,v)=>{v=bytes(v);if(v){p=p.toUpperCase().replace(' ','');out[p]=out[p]||{name:p};if(!out[p][k])out[p][k]=v}};
+ const side=h=>!/bytes/i.test(h)||SENT.test(h)===GOT.test(h)?'':SENT.test(h)?'down':'up';
+ const top=g.findIndex(r=>r.some(c=>PORT.test(c||''))),across=top>=0&&!PORT.test(g[top][0]||'');
+ if(across){for(const r of g.slice(top+1)){const k=side([...new Set(r.slice(0,g[top].findIndex(c=>PORT.test(c||''))))].join(' '));if(k)g[top].forEach((c,x)=>{if(PORT.test(c||''))put(c,k,r[x])})}}
+ else if(top>0){const heads=(g[top]||[]).map((_,x)=>g.slice(0,top).map(r=>r[x]||'').join(' '));for(const r of g.slice(top))if(PORT.test(r[0]||''))heads.forEach((h,x)=>{const k=side(h);if(k)put(r[0],k,r[x])})}}
+ return Object.values(out).filter(p=>p.down&&p.up)};
+if(live&&!out.login){for(const d of docs){const t=traffic(d);if(!t.length)continue;const w=d.defaultView,n=w.performance.timing;out.traffic=t;out.stamp=n.responseStart||Date.now();
+  // Se vuelve a pedir la misma página para que el router cuente otra vez.
+  for(const k in once)delete once[k];once.looks=once.miss=0;keep();if(d.readyState==='complete')w.location.reload();break}
+ if(!out.traffic&&docs.every(d=>d.readyState==='complete'))once.miss=(once.miss||0)+1;
+ if(tour&&once.miss>1){const STATS=/^(statistics|estad[ií]sticas?|traffic status|estado del? tr[aá]fico|tr[aá]fico)$/i;
+  if(once.stats)docs.reverse();
+  if(!tap('stats',STATS)&&!(once.stats&&(tap('lan',/^LAN$/i)))&&!once.stats&&!tap('avanzada',ADV))tap('monitor',/^(system monitor|monitor(izaci[oó]n)?( del? sistema)?|device info|informaci[oó]n del dispositivo)$/i);if(out.moved)once.miss=0}
+ keep()}
+else if(tour&&inside){if(goal==='guest')tap('invitados',/^wi-?fi (de )?invitados$/i);
  else if(goal==='reboot'){if(!tap('avanzada',ADV))tap('mantenimiento',/^(mantenimiento|maintenance)$/i)}
  else if(!has&&!tap('avanzada',ADV)&&map&&(out.hosts.length||once.looks>4))tap('estado',/^(status|estado)$/i)}
 return JSON.stringify(out)})

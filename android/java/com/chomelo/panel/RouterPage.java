@@ -18,6 +18,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
@@ -37,18 +38,22 @@ final class RouterPage {
     interface Listener {
         void note(String text);
 
-        /** done, light (solo la señal de la fibra), login, wait, offline, lost o stuck. */
+        /** done, light (solo la señal de la fibra), login, wait, offline, lost, stuck, nolan o pause. */
         void end(String how);
+
+        /** El consumo de cada puerto, cuando goal es live. */
+        default void traffic(JSONArray ports) { }
     }
 
     private static final int EVERY = 1200;
+    private static final int LIVE = 500; // unos diez minutos de consumo en vivo
     private static final int TOUR = 40; // vistazos antes de dejar de insistir
 
     final WebView web;
     private final Activity activity;
     private final Listener listener;
     private final boolean hidden;
-    private final String goal;
+    final String goal;
     private final Handler clock = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private String script;
@@ -60,6 +65,9 @@ final class RouterPage {
     private boolean light;
     private boolean status;
     private boolean devices;
+    private boolean inside; // ya entró con la contraseña
+    private final Router.Meter meter = new Router.Meter();
+    private boolean counts;
     private int sentAt = -1;
     private int looks;
     private int moves; // páginas que ha pasado sola
@@ -232,14 +240,16 @@ final class RouterPage {
     private void look() {
         if (ended) return;
         if (++looks > (hidden ? TOUR : TOUR * 8)) {
-            end(light ? "light" : "stuck");
-            return;
+            if (!counts || looks > LIVE) {
+                end(counts ? "pause" : !inside && light ? "light" : goal.equals("live") ? "nolan" : "stuck");
+                return;
+            }
         }
         clock.postDelayed(this::look, EVERY);
         if (busy || !ours(Uri.parse(String.valueOf(web.getUrl())))) return;
         // La contraseña solo se entrega al router de siempre, y una sola vez.
         String key = known && sentAt < 0 && web.getProgress() == 100 ? password : "";
-        web.evaluateJavascript(script + "(" + JSONObject.quote(key) + "," + (moves < 4) + ","
+        web.evaluateJavascript(script + "(" + JSONObject.quote(key) + "," + (moves < (goal.equals("live") ? 12 : 4)) + ","
                 + JSONObject.quote(goal) + ",false)", this::seen);
     }
 
@@ -266,7 +276,7 @@ final class RouterPage {
             return;
         }
         if (page.optBoolean("login")) {
-            boolean wrong = sentAt >= 0 && !page.optBoolean("user") && looks - sentAt >= 7;
+            boolean wrong = !inside && sentAt >= 0 && !page.optBoolean("user") && looks - sentAt >= 7;
             if (wrong) refused(activity, true);
             tell(sentAt < 0 ? "Entra con la contraseña de tu router. Vigía solo va a mirar."
                     : page.optBoolean("user") ? "Ya escribí la contraseña. Completa el resto y entra."
@@ -276,7 +286,23 @@ final class RouterPage {
             else if (hidden && password.isEmpty() && looks > 6) end(light ? "light" : "login");
             return;
         }
-        if (page.optBoolean("inside") && sentAt >= 0) refused(activity, false);
+        if (page.optBoolean("inside") && sentAt >= 0) {
+            inside = true;
+            refused(activity, false);
+        }
+        if (goal.equals("live")) {
+            if (page.has("traffic")) {
+                try {
+                    counts = true;
+                    listener.traffic(meter.add(page));
+                } catch (Exception ignored) {
+                    // una lectura a medias: sirve la próxima
+                }
+            } else if (!counts) {
+                tell("Buscando cuánto pasa por cada puerto...");
+            }
+            return;
+        }
         if (!goal.isEmpty()) {
             tell(goal.equals("guest") ? moves > 0 ? "Enciende la red, ponle nombre y clave, y guarda."
                     : "Abre ☰ y toca «WiFi Invitados»."

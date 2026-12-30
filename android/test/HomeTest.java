@@ -67,6 +67,26 @@ public class HomeTest {
                 + "['LAN4','Up','100M/Full'],['2.4G WLAN','Active','286M']]", "[]"));
     }
 
+    static JSONArray flow(Router.Meter m, long at, long down, long up) throws Exception {
+        return m.add(new JSONObject("{'stamp':" + at + ",'traffic':[{'name':'LAN1','down':'" + down + "','up':'" + up + "'}]}"));
+    }
+
+    static void meter() throws Exception {
+        Router.Meter m = new Router.Meter();
+        long t = 1_800_000_000_000L;
+        long base = (1L << 32) - 10_000_000;
+        check(flow(m, t, base, 100).length() == 0, "consumo: con una lectura no hay velocidad");
+        JSONObject p = flow(m, t + 2000, base + 5_000_000, 250_100).getJSONObject(0);
+        check(Math.abs(p.getDouble("down") - 20) < .01 && Math.abs(p.getDouble("up") - 1) < .01, "consumo: Mbps " + p);
+        p = flow(m, t + 4000, 0, 500_100).getJSONObject(0);
+        check(Math.abs(p.getDouble("down") - 20) < .01 && p.getLong("got") == 10_000_000, "consumo: el contador da la vuelta a los 4 GB " + p);
+        check(flow(m, t + 4000, 0, 500_100).length() == 1, "consumo: la misma lectura no cambia nada");
+        check(flow(m, t + 6000, 900_000_000_000L, 1).length() == 0, "consumo: descarta un salto imposible");
+        for (int i = 1; i <= 20; i++) p = flow(m, t + 6000 + i * 2000L, 900_000_000_000L, 1).getJSONObject(0);
+        check(p.getDouble("down") == 0 && p.getLong("got") == 10_000_000, "consumo: vuelve a cero al parar " + p);
+        check(m.add(new JSONObject()).length() == 0, "consumo: página sin tabla");
+    }
+
     static void router() throws Exception {
         JSONObject s = status("3 días: 3 horas: 48 minutos", "3 days: 3 hours: 47 minutes: 43 seconds",
                 "3 days: 3 hours: 47 minutes: 37 seconds");
@@ -189,6 +209,7 @@ public class HomeTest {
 
     public static void main(String[] a) throws Exception {
         router();
+        meter();
         rules();
         life();
         Home h = fresh();

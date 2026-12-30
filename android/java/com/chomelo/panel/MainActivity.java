@@ -275,6 +275,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        stopLive("pause");
         web.onPause();
         getSystemService(SensorManager.class).unregisterListener(shaking);
     }
@@ -307,19 +308,25 @@ public class MainActivity extends Activity {
     private String report = "";
 
     /** Lee el router sin mostrar su página. El resultado llega a onRouterEnd. */
-    private void readRouter() {
-        if (router != null) return;
-        router = new RouterPage(this, true, "", new RouterPage.Listener() {
+    private void readRouter(String goal) {
+        if (router != null && router.goal.equals(goal)) return;
+        closeRouter("off");
+        router = new RouterPage(this, true, goal, new RouterPage.Listener() {
             @Override
             public void note(String text) {
                 js("window.onRouterNote&&onRouterNote(" + JSONObject.quote(text) + ")");
             }
 
             @Override
+            public void traffic(org.json.JSONArray ports) {
+                js("window.onTraffic&&onTraffic(" + ports + ")");
+            }
+
+            @Override
             public void end(String how) {
                 RouterPage done = router;
                 if (done == null) return;
-                if (how.equals("stuck") || how.equals("login")) {
+                if (how.matches("stuck|login|light|nolan")) {
                     done.report(text -> {
                         report = String.valueOf(text);
                         closeRouter(how);
@@ -340,6 +347,10 @@ public class MainActivity extends Activity {
         router = null;
         Widgets.update(this);
         js("window.onRouterEnd&&onRouterEnd(" + JSONObject.quote(how) + ")");
+    }
+
+    private void stopLive(String how) {
+        if (router != null && router.goal.equals("live")) closeRouter(how);
     }
 
     private void js(String code) {
@@ -640,7 +651,16 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void routerRead() {
-            runOnUiThread(MainActivity.this::readRouter);
+            runOnUiThread(() -> readRouter(""));
+        }
+
+        /** Empieza o para el consumo en vivo; los datos llegan a onTraffic. */
+        @JavascriptInterface
+        public void routerLive(final boolean on) {
+            runOnUiThread(() -> {
+                if (on) readRouter("live");
+                else stopLive("off");
+            });
         }
 
         /** Texto para pedir ayuda si no se pudo leer. */
