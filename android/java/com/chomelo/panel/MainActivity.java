@@ -441,7 +441,7 @@ public class MainActivity extends Activity {
             return new JSONObject().put("follow", WatchService.follow(a)).put("instant", WatchService.instant(a))
                     .put("battery", getSystemService(PowerManager.class)
                             .isIgnoringBatteryOptimizations(getPackageName()))
-                    .put("wifi", Phone.get(a).wifi()).put("music", Music.allowed(a))
+                    .put("wifi", Phone.get(a).wifi())
                     .put("overlay", Settings.canDrawOverlays(a)).put("tv", Phone.get(a).local.hasTv())
                     .put("router", RouterPage.hasPassword(a)).put("refused", RouterPage.refused(a))
                     .put("copy", Copies.last(a)).put("sdk", Build.VERSION.SDK_INT)
@@ -632,8 +632,7 @@ public class MainActivity extends Activity {
         public void allow(final String what) {
             runOnUiThread(() -> {
                 Uri me = Uri.parse("package:" + getPackageName());
-                startActivity(what.equals("music") ? new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                        : what.equals("app") ? new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me)
+                startActivity(what.equals("app") ? new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me)
                         : what.equals("overlay") ? new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, me)
                         : new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me));
             });

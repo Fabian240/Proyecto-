@@ -81,7 +81,7 @@ public class Alarm extends Service {
         } catch (Exception ignored) {
             // suena con el tono
         }
-        if (alarm != null && alarm.optBoolean("music") && Music.allowed(this)) {
+        if (alarm != null && alarm.optBoolean("music")) {
             music = true;
             Music.order(this, "play");
             clock.postDelayed(this::check, 9000);

@@ -138,7 +138,7 @@ public class WatchService extends Service {
                 !follow ? "Aviso inmediato encendido" : line.isEmpty() ? "Mirando cómo va todo..." : line)
                 .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false);
         if (follow) {
-            if (Music.allowed(this)) builder.addAction(action("Pausar o seguir", order("toggle")));
+            builder.addAction(action("Pausar o seguir", order("toggle")));
             builder.addAction(action(on ? "Ya terminé" : "Voy a jugar", open(this, on ? "terminar" : "jugar", 22)));
         }
         return builder.build();

@@ -38,7 +38,7 @@ Sin servidor (todo se guarda en el teléfono):
 - **Acciones:** «Voy a jugar», «Ya terminé», «Me voy a dormir», reglas propias, voz, gestos, burbuja
   flotante y despertador.
 - **Televisor** con Google TV o Android TV, por el protocolo de su control remoto. **Música** con
-  los botones del reproductor activo; ver la canción pide el acceso a notificaciones.
+  los botones del reproductor activo, sin pedir acceso a las notificaciones.
 - **Encender la PS4** abre PS Remote Play, la app oficial. Vigía no usa claves de Sony.
 - **Día a día:** dónde quedé, retos, cápsulas, pendientes, pagos, compras, ahorro y ofertas (abre la
   PS Store; el precio se mira allí).
