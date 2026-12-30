@@ -82,7 +82,7 @@ final class Home {
 
     /** Borra lo aprendido, pero conserva consolas y listas. */
     synchronized void forget() throws Exception {
-        for (String key : new String[]{"sessions", "pings", "speeds", "devices", "told"}) data.remove(key);
+        for (String key : new String[]{"sessions", "pings", "speeds", "devices", "told", "router"}) data.remove(key);
         prepare();
         save();
     }
@@ -271,6 +271,13 @@ final class Home {
                 if (x.getString("key").equals(key)
                         || x.getString("key").equals(ip) && x.getString("ip").equals(ip)
                         && now - x.getLong("last") < 86400) d = x;
+                // El nombre lo dijo el router y el aparato no lo repite: sigue siendo él.
+                else if (name.isEmpty() && x.optBoolean("routed") && x.getString("ip").equals(ip)
+                        && now - x.getLong("last") < 86400) d = x;
+            }
+            if (d != null && name.isEmpty() && d.optBoolean("routed")) {
+                name = d.getString("name");
+                key = d.getString("key");
             }
             if (d == null) {
                 d = new JSONObject().put("first", now).put("known", first).put("label", "");
@@ -278,6 +285,7 @@ final class Home {
                 if (!first) fresh.add(name.isEmpty() ? ip : name);
             }
             d.put("key", key).put("ip", ip).put("name", name).put("last", now)
+                    .put("routed", f.optBoolean("routed", d.optBoolean("routed")))
                     .put("kind", f.optString("kind", d.optString("kind", "")))
                     .put("maker", f.optString("maker", d.optString("maker", "")))
                     .put("model", f.optString("model", d.optString("model", "")));
@@ -286,6 +294,30 @@ final class Home {
         while (all.length() > 200) all.remove(0);
         save();
         return fresh;
+    }
+
+    /**
+     * Anota el estado del router. Con el tiempo que lleva conectado se sabe si el internet se cayó
+     * desde la última lectura, y si fue el router, la fibra o la empresa.
+     */
+    synchronized void router(JSONObject status, long now) throws Exception {
+        JSONObject r = data.optJSONObject("router");
+        if (r == null) r = new JSONObject().put("cuts", new JSONArray());
+        JSONArray cuts = r.getJSONArray("cuts");
+        if (r.has("net") && status.has("net") && later(r, status, "net", now)) {
+            cuts.put(new JSONArray().put(now - status.getLong("net")).put(
+                    later(r, status, "up", now) ? "router" : later(r, status, "fiber", now) ? "fiber" : "company"));
+            while (cuts.length() > 50) cuts.remove(0);
+        }
+        data.put("router", new JSONObject(status.toString()).put("cuts", cuts).put("at", now)
+                .put("from", r.optLong("from", now)));
+        save();
+    }
+
+    /** Si ese contador volvió a empezar: ahora arranca más tarde que en la lectura anterior. */
+    private static boolean later(JSONObject old, JSONObject fresh, String key, long now) throws JSONException {
+        return old.has(key) && fresh.has(key)
+                && now - fresh.getLong(key) > old.getLong("at") - old.getLong(key) + 300;
     }
 
     /** Si lo encontrado se parece a la casa. Evita confundirla con el wifi de otro sitio. */

@@ -55,7 +55,64 @@ public class HomeTest {
         return all.toString();
     }
 
+    static JSONObject page(String rows, String hosts) throws Exception {
+        return new JSONObject().put("map", true).put("rows", new JSONArray(rows)).put("hosts", new JSONArray(hosts));
+    }
+
+    static JSONObject status(String up, String fiber, String net) throws Exception {
+        return Router.status(page("[['Dirección IP :','203.0.113.9'],['- Encapsulación:','PPPoE'],"
+                + "['Tiempo de actividad del sistema:','" + up + "'],['tiempo de actividad del enlace Pon:','" + fiber
+                + "'],['tiempo de actividad del enlace PPPoE:','" + net + "'],['- Uso de CPU:','8%'],"
+                + "['- Uso de la memoria:','52%'],['Interfaz','Estado','Velocidad y Dúplex'],['LAN1','NoLink','N/A'],"
+                + "['LAN4','Up','100M/Full'],['2.4G WLAN','Active','286M']]", "[]"));
+    }
+
+    static void router() throws Exception {
+        JSONObject s = status("3 días: 3 horas: 48 minutos", "3 days: 3 hours: 47 minutes: 43 seconds",
+                "3 days: 3 hours: 47 minutes: 37 seconds");
+        check(s.getLong("up") == 272880 && s.getLong("net") == 272857 && s.getLong("fiber") == 272863, "router: tiempos");
+        check(s.getInt("cpu") == 8 && s.getInt("memory") == 52, "router: carga");
+        JSONObject p = s.getJSONArray("ports").getJSONObject(1);
+        check(s.getJSONArray("ports").length() == 2 && p.getBoolean("up") && p.getInt("mbps") == 100, "router: puertos");
+        check(!s.toString().contains("203.0.113"), "router: no guarda la IP pública");
+        check(Router.status(page("[['Nombre Wifi','CASA']]", "[]")) == null, "router: otra página no es el estado");
+        JSONArray d = Router.devices(page("[['1','Redmi-12','192.168.1.35','AA:BB:CC:DD:EE:FF','WiFi'],"
+                + "['Dirección IP :','192.168.1.1'],['- Dirección IP','192.168.1.77'],['DNS primario:','200.21.200.10']]",
+                "['192.168.1.35','192.168.1.40','152.203.1.1','192.168.1.1','255.255.255.0']"), "192.168.1.1");
+        check(d.length() == 2 && d.getJSONObject(0).getString("name").equals("Redmi-12")
+                && d.getJSONObject(1).getString("ip").equals("192.168.1.40"), "router: aparatos " + d);
+
+        Home h = fresh();
+        long t = at(0, 10, 0);
+        h.router(status("1 days", "1 days", "1 days"), t);
+        h.router(status("1 days: 2 hours", "1 days: 2 hours", "1 days: 2 hours"), t + 7200);
+        check(cuts(h, t).length() == 0, "router: sin cortes falsos");
+        h.router(status("1 days: 4 hours", "1 days: 4 hours", "30 minutes"), t + 14400);
+        h.router(status("1 days: 6 hours", "10 minutes", "9 minutes"), t + 21600);
+        h.router(status("5 minutes", "4 minutes", "3 minutes"), t + 28800);
+        JSONArray c = cuts(h, t);
+        check(c.length() == 3 && c.getJSONArray(0).getString(1).equals("company")
+                && c.getJSONArray(1).getString(1).equals("fiber") && c.getJSONArray(2).getString(1).equals("router")
+                && c.getJSONArray(0).getLong(0) == t + 14400 - 1800, "router: distingue cada corte " + c);
+        check(cuts(again(), t).length() == 3, "router: se conserva al cerrar");
+
+        h = fresh();
+        h.devices(new JSONArray("[{'ip':'192.168.1.9','name':'TV'},{'ip':'192.168.1.35'}]"), t);
+        h.devices(new JSONArray("[{'ip':'192.168.1.35','name':'Redmi-12','routed':true}]"), t + 60);
+        List<String> fresh = h.devices(new JSONArray("[{'ip':'192.168.1.35'}]"), t + 120);
+        JSONArray all = h.view(t + 120).getJSONArray("devices");
+        check(fresh.isEmpty() && all.length() == 2 && all.getJSONObject(1).getString("name").equals("Redmi-12"),
+                "router: el nombre no duplica el aparato");
+        h.forget();
+        check(!h.view(t).has("router"), "router: se borra con la memoria");
+    }
+
+    static JSONArray cuts(Home h, long t) throws Exception {
+        return h.view(t).getJSONObject("router").getJSONArray("cuts");
+    }
+
     public static void main(String[] a) throws Exception {
+        router();
         Home h = fresh();
         int id = h.addConsole("ps4", "Sala", "", at(0, 12, 0));
         play(h, id, "Rocket League", at(0, 18, 0), at(0, 19, 0));

@@ -60,6 +60,18 @@ final class Local {
                 String gateway = network.gateway();
                 return new JSONObject().put("ms", gateway.isEmpty() ? -1 : Lan.router(gateway));
             }
+            case "routerRead": {
+                // Lo que se vio en la página del router: estado, aparatos o ambos.
+                needWifi();
+                JSONObject status = Router.status(args);
+                JSONArray listed = Router.devices(args, network.gateway());
+                if (status != null) {
+                    consoles(); // para saber si el cable lento es de verdad o la consola está en reposo
+                    home.router(status, now());
+                }
+                if (listed.length() > 0) merge(listed);
+                return new JSONObject().put("status", status != null).put("devices", listed.length());
+            }
             case "speed": {
                 if (!network.wifi() && !args.optBoolean("data")) {
                     throw new Ssh.Failure("data", "No estás en wifi. La prueba puede gastar hasta 250 MB.");
@@ -87,6 +99,24 @@ final class Local {
         JSONArray found = Lan.scan(own, network.gateway());
         if (!sure && !home.familiar(found)) return new java.util.ArrayList<>();
         return home.devices(found, now());
+    }
+
+    /** Suma lo que dice el router a lo que respondió en la red: él también ve a los dormidos. */
+    private void merge(JSONArray listed) throws Exception {
+        String own = network.own();
+        if (own == null) return;
+        JSONArray found = Lan.scan(own, network.gateway());
+        for (int i = 0; i < listed.length(); i++) {
+            JSONObject d = listed.getJSONObject(i);
+            JSONObject same = null;
+            for (int j = 0; j < found.length() && same == null; j++) {
+                if (found.getJSONObject(j).getString("ip").equals(d.getString("ip"))) same = found.getJSONObject(j);
+            }
+            if (same == null) found.put(same = d);
+            else if (!same.optString("name").isEmpty() || d.getString("name").isEmpty()) continue;
+            if (!d.getString("name").isEmpty()) same.put("name", d.getString("name")).put("routed", true);
+        }
+        home.devices(found, now());
     }
 
     void consoles() throws Exception {

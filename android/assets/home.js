@@ -24,6 +24,9 @@ const gameOf=c=>c.game||(c.type[0]==='p'?'Menú principal':'Encendida');
 const stateOf=c=>isOn(c)?['Encendida','on']:!c.seen?['Sin revisar','dim']:c.answered?['En reposo','dim']:['Apagada','dim'];
 /** Rato seguido de juego en la partida de ahora. */
 const streak=c=>{let start=0;for(const s of [...H.sessions].reverse()){if(s.c!==c.id)continue;if(start?s.e<start:nowS()-s.e>2400)break;start=s.s}return start?(nowS()-start)/60:0};
+/** Rato en el juego de ahora, sin contar el menú ni otros juegos. */
+const inGame=c=>{const s=[...H.sessions].reverse().find(x=>x.c===c.id);return c.game&&s&&s.g===c.game&&nowS()-s.e<=2400?(nowS()-s.s)/60:0};
+const since=c=>{const a=streak(c),g=inGame(c);return a<1?'Recién encendida':g>=1&&a-g>=2?`Unos ${mins(g)} en este juego, ${mins(a)} encendida`:`Encendida hace unos ${mins(a)}`};
 const lastPing=()=>H.pings.at(-1),lastSpeed=()=>H.speeds.at(-1);
 const here=()=>H.devices.filter(d=>d.last>=(H.scanned||0)),fresh=()=>here().filter(d=>!d.known);
 const devName=d=>d.label||d.name||'Aparato sin nombre';
@@ -48,7 +51,7 @@ setInterval(()=>{if(!document.hidden&&stage==='home'&&!busy&&(['inicio','casa'].
 PAGES.inicio={tab:'inicio',draw(){const h=new Date().getHours(),hi=h<5?'Buenas noches':h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches';
  const downs=servers.filter(s=>checks[s.id]?.error),on=H.consoles.filter(isOn),sp=lastSpeed(),pg=lastPing(),m=modes();
  const trouble=downs.map(s=>`<button class="hero trouble" data-go="servidores"><span class="split"><span>${svg('servidores')}${esc(s.name)}</span><span class="no">Con problemas</span></span><span class="g">No responde</span><small>${esc(checks[s.id].error)}</small></button>`).join('');
- const heroes=on.map(c=>`<button class="hero" data-go="consola/${c.id}"><span class="split"><span>${svg('pad')}${esc(c.name)}</span><small style="color:#fff">● Encendida</small></span><span class="g">${esc(gameOf(c))}</span><small>${streak(c)>=1?`Llevas unos ${mins(streak(c))}`:'Recién encendida'}</small></button>`).join('');
+ const heroes=on.map(c=>`<button class="hero" data-go="consola/${c.id}"><span class="split"><span>${svg('pad')}${esc(c.name)}</span><small style="color:#fff">● Encendida</small></span><span class="g">${esc(gameOf(c))}</span><small>${since(c)}</small></button>`).join('');
  const dates=list('dates').map(d=>({...d,left:Math.round((new Date(d.date+'T00:00')-new Date(new Date().toDateString()))/864e5)})).filter(d=>d.left>=0&&d.left<=14).sort((a,b)=>a.left-b.left);
  const fav=favs().map(f=>{if(f[0]==='c'){const c=H.consoles.find(x=>'c'+x.id===f);return c&&!isOn(c)?consoleRow(c):''}const q=SHORT.find(x=>x[0]===f);return q?row(q[1],q[2],q[3],'',q[0]):''}).filter(Boolean);
  const rest=H.consoles.filter(c=>!isOn(c)&&!favs().includes('c'+c.id)).map(consoleRow);
@@ -61,9 +64,9 @@ PAGES.inicio={tab:'inicio',draw(){const h=new Date().getHours(),hi=h<5?'Buenas n
  ${ul([...rest,...srv])}${H.insights.length?'<h2 class="out">Vigía aprendió</h2>'+insight(H.insights[Math.floor(Date.now()/864e5)%H.insights.length]):''}`}};
 
 // ---------- Casa ----------
-const SHORT=[['wifi','wifi','¿Quién está en mi wifi?','Los aparatos conectados'],['internet','resumen','Internet','Ping, velocidad y mejores horas'],['lento','ask','¿Por qué está lento?','Vigía busca la causa'],['juegos','star','Mis juegos','Jugando, terminados y pendientes'],['fechas','week','Fechas','Estrenos, PS Plus y recordatorios'],['notas','note','Notas','Trucos, claves de partidas, lo que sea'],['gastos','money','Gastos','Juegos y suscripciones'],['semana','resumen','Tu semana','Resumen para compartir'],['logros','cup','Logros','Lo que has conseguido'],['memoria','brain','Memoria de Vigía','Lo que aprendió de tu casa']];
+const SHORT=[['wifi','wifi','¿Quién está en mi wifi?','Los aparatos conectados'],['internet','resumen','Internet','Ping, velocidad y mejores horas'],['router','router','Mi router','Cortes, cable de la consola y aparatos'],['lento','ask','¿Por qué está lento?','Vigía busca la causa'],['juegos','star','Mis juegos','Jugando, terminados y pendientes'],['fechas','week','Fechas','Estrenos, PS Plus y recordatorios'],['notas','note','Notas','Trucos, claves de partidas, lo que sea'],['gastos','money','Gastos','Juegos y suscripciones'],['semana','resumen','Tu semana','Resumen para compartir'],['logros','cup','Logros','Lo que has conseguido'],['memoria','brain','Memoria de Vigía','Lo que aprendió de tu casa']];
 PAGES.casa={tab:'casa',draw:()=>`<div class="split" style="align-items:center"><h1>Casa</h1><button class="link" data-go="nueva">Agregar consola</button></div>${ul(H.consoles.map(consoleRow))||'<div class="card">Agrega tu consola para llevar tu diario de juego.</div>'}
- <h2 class="out">Wifi e internet</h2>${ul(SHORT.slice(0,3).map(([k,i,a,b])=>row(i,a,b,k==='wifi'&&fresh().length?em(fresh().length+' nuevos','warn'):'',k)))}<h2 class="out">Lo tuyo</h2>${ul(SHORT.slice(3).map(([k,i,a,b])=>row(i,a,b,'',k)))}`};
+ <h2 class="out">Wifi e internet</h2>${ul(SHORT.slice(0,4).map(([k,i,a,b])=>row(i,a,b,k==='wifi'&&fresh().length?em(fresh().length+' nuevos','warn'):'',k)))}<h2 class="out">Lo tuyo</h2>${ul(SHORT.slice(4).map(([k,i,a,b])=>row(i,a,b,'',k)))}`};
 
 let pick='ps4',found=null,near=null;
 PAGES.nueva={tab:'casa',title:'Agregar consola',draw(){const silent=['x360','switch'].includes(pick);return `<p class="dim">¿Qué consola tienes?</p><div class="acts">${Object.entries(CONSOLES).map(([k,[a,b]])=>`<button class="pick" data-do="pick" data-arg="${k}" aria-pressed="${k===pick}">${svg('pad')}<span>${a}<small>${b}</small></span></button>`).join('')}</div>
@@ -77,7 +80,7 @@ DO.addfound=ip=>run(()=>addConsole(ip));DO.near=()=>run(async()=>{await hm('scan
 FORMS.find=async f=>{draft=f;document.activeElement.blur();if(['x360','switch'].includes(pick)){if(!f.ip)throw new Error('Escribe la IP de la consola');return addConsole(f.ip)}found=await api('home:find',{type:pick,ip:f.ip.trim()})};
 
 PAGES.consola={tab:'casa',title:'Consola',draw(id){const c=H.consoles.find(x=>x.id===+id);if(!c)return '<div class="card">Esa consola ya no está.</div>';const [t]=stateOf(c),on=isOn(c),games=byGame(day0(6),c.id),today=played(day0(),Infinity,c.id)*60,clean=c.cleanEvery?Math.ceil((c.cleaned+c.cleanEvery*86400-nowS())/86400):0;
- return `<h1>${esc(c.name)}</h1><div class="hero"><small>${on?'Jugando ahora':c.seen?`Revisada ${ago(c.seen)}`:'Sin revisar todavía'}</small><span class="g" style="margin-top:4px">${on?esc(gameOf(c)):t}</span><small>${on&&streak(c)>=1?`Unos ${mins(streak(c))} seguidos`:`Hoy: ${mins(today)}`}</small></div>
+ return `<h1>${esc(c.name)}</h1><div class="hero"><small>${on?'Jugando ahora':c.seen?`Revisada ${ago(c.seen)}`:'Sin revisar todavía'}</small><span class="g" style="margin-top:4px">${on?esc(gameOf(c)):t}</span><small>${on?since(c):`Hoy: ${mins(today)}`}</small></div>
  <button class="wide" data-do="look">Actualizar</button>
  <div class="card"><div class="split"><b>Diario de juego</b><b>${num(played(day0(6),Infinity,c.id),1)} h</b></div><small>Horas por día, esta semana</small><svg class="chart" id="diary" role="img" aria-label="Horas de juego por día"></svg><div class="tip" id="diarytip"></div></div>
  ${ul(games.slice(0,6).map(([g,m])=>row('pad',esc(g),`${mins(m)} esta semana`)))}
@@ -105,6 +108,24 @@ PAGES.aparato={tab:'casa',title:'Mi wifi',draw(key){const d=H.devices.find(x=>x.
 DO.scan=()=>{if(busy)return;const p=run(async()=>{await hm('scan')});drawPage(true);lock(true);return p};
 DO.dropdevice=(key,el)=>{if(again(el,'dropdevice','Olvidar aparato'))run(async()=>{await hm('device',{key,remove:true});lock(false);history.back()})};
 FORMS.device=async f=>{await hm('device',f);document.activeElement.blur();say('Guardado')};
+
+// ---------- Router ----------
+const CUT={router:['Se reinició el router','Se apagó, se fue la luz o alguien lo reinició.'],fiber:['Se cayó la fibra','El router siguió encendido, pero perdió la señal de la empresa.'],company:['Se cortó la conexión','El router y la fibra siguieron bien: fue la conexión con la empresa.']};
+const when=t=>new Date(t*1000).toLocaleString('es-CO',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+/** Un puerto lento solo importa con la consola encendida: en reposo es normal. */
+const slowPort=r=>{const p=r.ports.filter(x=>x.up),c=H.consoles.find(x=>isOn(x)&&Math.abs(x.seen-r.at)<600);return c&&p.length===1&&p[0].mbps<=100?[c,p[0]]:null};
+PAGES.router={tab:'casa',title:'Mi router',draw(){const r=H.router,saved=modes().router,slow=r&&slowPort(r),age=r?nowS()-r.at:0;
+ return `<h1>Mi router</h1>${r?`<div class="hero"><small>Internet sin cortes</small><span class="g" style="margin-top:4px">${mins(((r.net??r.up)+age*(age<3600))/60)}</span><small>Leído ${ago(r.at)}</small></div>`:'<div class="card">Vigía abre la página de tu router y lee su estado. Solo mira: no cambia nada.</div>'}
+ <button class="main wide" data-do="router">${r?'Leer otra vez':'Leer mi router'}</button>
+ ${slow?insight({title:`El cable de ${slow[0].name} va a ${slow[1].mbps} Mbps`,why:`Está en ${slow[1].name} y la consola está encendida: debería ir a 1000.`,todo:'Vuelve a conectar el cable en los dos lados o prueba otro puerto. Si sigue igual, cambia el cable por uno Cat 5e o Cat 6.'}):''}
+ ${r?`<h2 class="out">Cortes</h2>${ul([...r.cuts].reverse().slice(0,10).map(([t,k])=>row('ask',CUT[k][0],`${CUT[k][1]} Volvió el ${when(t)}`)))||`<div class="card dim">Ninguno desde ${when(r.from)}. Los comparo cada vez que lees el router.</div>`}
+ <div class="card"><h2>Estado</h2><dl>${rows([...r.ports.map(p=>[p.name,p.up?`${p.mbps||'--'} Mbps`:'Sin cable']),...(r.cpu>=0?[['Procesador',r.cpu+' %']]:[]),...(r.memory>=0?[['Memoria',r.memory+' %']]:[]),['Router encendido',mins(r.up/60)]])}</dl></div>`:''}
+ ${saved?`<div class="card"><b>Contraseña guardada</b><p class="dim">Cifrada en este celular. Vigía la escribe una sola vez cada vez que lees, para no bloquear el router.</p>${btn('routerforget','Olvidar contraseña','wide nomargin')}</div>`:`<form class="card f" data-form="router"><label>Contraseña del router (opcional)<input name="password" type="password" autocomplete="off" autocapitalize="none" maxlength="64"></label><small>Está en la etiqueta, en «Datos de acceso al equipo». Se guarda cifrada en este celular. Sin ella, la escribes tú en la página.</small><button>Guardar</button></form>`}
+ <p class="dim">Hecho para el MitraStar GPT-2841GX2X2. No guarda tu IP pública ni las claves del wifi. El router no dice cuántos datos gasta cada aparato.</p>${star('router')}`}};
+DO.router=()=>{if(!modes().wifi)return say('Conéctate al wifi de tu casa');window.Native.router()};
+DO.routerforget=()=>run(async()=>{await ask(id=>window.Native.routerPassword(id,''));say('Contraseña borrada')});
+FORMS.router=async f=>{if(!f.password)throw new Error('Escribe la contraseña del router');await ask(id=>window.Native.routerPassword(id,f.password));document.activeElement.blur();say('Guardada y cifrada')};
+window.onRouter=()=>{if(H&&stage==='home')hm('home').then(()=>drawPage()).catch(()=>{})};
 
 // ---------- Internet ----------
 let test=null;

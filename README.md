@@ -27,6 +27,9 @@ Sin servidor (todo se guarda en el teléfono):
   ni tampoco su temperatura.
 - **Wifi e internet:** aparatos conectados, aviso de aparato nuevo, ping, velocidad y revisión
   de por qué está lento. El consumo de cada aparato solo lo sabe el router.
+- **Mi router** (MitraStar GPT-2841GX2X2): abre su página dentro de la app y lee cortes, puertos,
+  carga y aparatos. Solo navega y lee; la contraseña se guarda cifrada y se escribe una vez por
+  lectura, porque a los tres fallos el router se bloquea. No guarda la IP pública ni otras claves.
 - **Memoria:** rutina, avisos de lo raro, resumen semanal y logros. Son reglas, no inteligencia
   artificial, y se puede ver y borrar.
 - **Modo Gamer**, cuatro widgets, botón rápido y etiqueta NFC (`vigia://gamer`).

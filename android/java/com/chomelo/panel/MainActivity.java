@@ -154,9 +154,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        // Mirar el router es seguir dentro de Vigía.
+        left = left == 0 ? 0 : Math.max(left, RouterActivity.left);
         if (left > 0 && SystemClock.elapsedRealtime() - left > LOCK_MS) {
             api.lock();
             web.evaluateJavascript("window.onLock&&onLock()", null);
+        } else if (left > 0) {
+            web.evaluateJavascript("window.onRouter&&onRouter()", null);
         }
     }
 
@@ -295,6 +299,7 @@ public class MainActivity extends Activity {
                 if (op.equals("wipe")) {
                     AlertsJob.cancel(MainActivity.this);
                     Widgets.clear(MainActivity.this);
+                    RouterActivity.forget(MainActivity.this);
                 }
                 answer(id, text);
             });
@@ -317,7 +322,28 @@ public class MainActivity extends Activity {
                     .put("quiet", getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted())
                     .put("battery", getSystemService(PowerManager.class)
                             .isIgnoringBatteryOptimizations(getPackageName()))
-                    .put("wifi", Phone.get(a).wifi()).put("nfc", nfc != null).toString();
+                    .put("wifi", Phone.get(a).wifi()).put("nfc", nfc != null)
+                    .put("router", RouterActivity.hasPassword(a)).toString();
+        }
+
+        /** Abre la página del router para leerla. */
+        @JavascriptInterface
+        public void router() {
+            runOnUiThread(() -> startActivity(new Intent(MainActivity.this, RouterActivity.class)));
+        }
+
+        /** Guarda la contraseña del router cifrada; vacía la borra. */
+        @JavascriptInterface
+        public void routerPassword(final int id, final String password) {
+            worker.execute(() -> {
+                try {
+                    if (password.isEmpty()) RouterActivity.forget(MainActivity.this);
+                    else RouterActivity.savePassword(MainActivity.this, password);
+                    answer(id, result(JSONObject.NULL));
+                } catch (Exception e) {
+                    answer(id, error("bug", "No pude guardar la contraseña"));
+                }
+            });
         }
 
         @JavascriptInterface
