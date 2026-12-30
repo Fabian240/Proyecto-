@@ -50,8 +50,12 @@ Para **Spotify** se crea una app en su panel de desarrolladores con la direcció
 El **consumo en vivo** de cada puerto LAN sale de los bytes que cuenta el router. Depende de que su
 página los muestre: si no aparece una tabla con esos datos, Vigía lo dice y no inventa un número.
 
-**En preparación (1.5):** rediseño completo. El cuarto dibujado es la pantalla principal y cada
-objeto muestra su estado real, con la hora de la lectura; lo que no se sabe, se dice.
+**En preparación (1.5), sin publicar:** rediseño sobrio, con cada dato leído de verdad y su hora.
+
+- Prueba de conexiones: router, TV, entrada de la PS4, consola, Spotify e internet.
+- Volumen del TV con los botones del celular, control en la notificación y apagado con temporizador.
+- Tiempo de una descarga según el cable, historial del cable y aviso si baja a 100 con la PS4 encendida.
+- Spotify: lo que sigue en la cola y pedir un artista por voz.
 
 Con un servidor:
 
