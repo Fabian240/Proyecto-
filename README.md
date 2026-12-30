@@ -67,6 +67,10 @@ página los muestre: si no aparece una tabla con esos datos, Vigía lo dice y no
 - Spotify: lo que sigue en la cola y pedir un artista por voz.
 - Datos en vivo con la app abierta: TV al instante, consola e internet cada pocos segundos, Spotify
   según su límite. Cada dato que deja de llegar se marca con la hora de la última lectura.
+- Ambiente del juego: el fondo toma la carátula difuminada; los colores de cada cosa no cambian.
+- Partida: duración, nota y canciones que sonaron, con botón para guardarlas como playlist
+  (`POST /me/playlists`, pide un permiso nuevo) y para compartirla.
+- Tu mes en carátulas, con el tamaño según el tiempo, y tablero en vivo con el celular acostado.
 - Descartado: que Vigía actúe sola. Solo hace algo cuando la persona lo toca o lo pide.
 
 Con un servidor:
