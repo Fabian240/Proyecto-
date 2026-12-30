@@ -123,3 +123,4 @@ main>section:not([hidden]){animation:come .2s ease-out}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}}
 .web [data-app],body:not(.web) [data-web]{display:none!important}
 .inline+.list,form:has(>.inline)+.list,.acts+.list{margin-top:18px}
+.art{width:52px;height:52px;border-radius:4px;flex:none;object-fit:contain}.tune.big .art{width:104px;height:104px}

@@ -420,6 +420,11 @@ public class MainActivity extends Activity {
                     Widgets.clear(MainActivity.this);
                     RouterPage.forget(MainActivity.this);
                     Copies.forget(MainActivity.this);
+                    try {
+                        Phone.get(MainActivity.this).spotify.forget();
+                    } catch (Exception ignored) {
+                        // no había cuenta
+                    }
                     Alarm.plan(MainActivity.this);
                 }
                 answer(id, text);
@@ -492,6 +497,48 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void musicDo(final String what) {
             runOnUiThread(() -> Music.order(MainActivity.this, what));
+        }
+
+        /** lists, start, devices, move, client o forget; responde como call. */
+        @JavascriptInterface
+        public void spotify(final int id, final String op, final String arg) {
+            Music.WORK.execute(() -> {
+                try {
+                    answer(id, result(Phone.get(MainActivity.this).spotify.run(op, arg)));
+                } catch (Ssh.Failure e) {
+                    answer(id, error(e.code, e.getMessage()));
+                } catch (Exception e) {
+                    answer(id, error("bug", "Spotify respondió algo que no entendí"));
+                }
+            });
+        }
+
+        /** Abre el navegador para dar el permiso y avisa a la página cuando vuelve. */
+        @JavascriptInterface
+        public void spotifyLink() {
+            new Thread(() -> {
+                Spotify spotify = Phone.get(MainActivity.this).spotify;
+                String how = "";
+                try {
+                    String url = spotify.begin();
+                    runOnUiThread(() -> {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                        } catch (ActivityNotFoundException e) {
+                            spotify.cancel();
+                            js("window.onSpotify&&onSpotify('No encontré un navegador')");
+                        }
+                    });
+                    spotify.await();
+                } catch (Ssh.Failure e) {
+                    if (e.code.equals("cancel")) return;
+                    how = e.getMessage();
+                } catch (Exception e) {
+                    how = "No se pudo conectar con Spotify";
+                }
+                String text = JSONObject.quote(how);
+                runOnUiThread(() -> js("window.onSpotify&&onSpotify(" + text + ")"));
+            }).start();
         }
 
         @JavascriptInterface

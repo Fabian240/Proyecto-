@@ -22,6 +22,7 @@ final class Phone implements Local.Network {
 
     final Home home;
     final Local local;
+    final Spotify spotify;
     private final ConnectivityManager networks;
 
     static synchronized Phone get(Context context) {
@@ -58,18 +59,34 @@ final class Phone implements Local.Network {
                 }
             }
         }, ZoneId.systemDefault());
-        Vault tv = new Vault(context, "tv");
-        local = new Local(home, this, new Local.Safe() {
+        local = new Local(home, this, safe(context, "tv"));
+        spotify = new Spotify(safe(context, "spotify"), client(context));
+    }
+
+    private static Local.Safe safe(Context context, String name) {
+        Vault vault = new Vault(context, name);
+        return new Local.Safe() {
             @Override
             public String load() {
-                return tv.load();
+                return vault.load();
             }
 
             @Override
             public void save(String text) throws Exception {
-                tv.save(text);
+                vault.save(text);
             }
-        });
+        };
+    }
+
+    /** El ID de la app de Spotify que se puso al compilar; vacío si no había. */
+    private static String client(Context context) {
+        try (java.io.InputStream in = context.getAssets().open("spotify.txt")) {
+            byte[] text = new byte[64];
+            int n = in.read(text);
+            return n <= 0 ? "" : new String(text, 0, n, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return "";
+        }
     }
 
     /** Con una VPN encendida la red activa es la VPN: se busca el wifi por su nombre. */

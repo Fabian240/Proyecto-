@@ -57,7 +57,7 @@ public class Alarm extends Service {
         startForeground(3, notification());
         String action = intent == null ? STOP : String.valueOf(intent.getAction());
         if (action.equals(STOP) || action.equals(LATER)) {
-            if (music) Music.order(this, "pause");
+            if (music) Music.here(this, "pause");
             plan(this);
             if (action.equals(LATER)) set(this, Local.now() + 300);
             finish();
@@ -83,7 +83,7 @@ public class Alarm extends Service {
         }
         if (alarm != null && alarm.optBoolean("music")) {
             music = true;
-            Music.order(this, "play");
+            Music.here(this, "play");
             clock.postDelayed(this::check, 9000);
         } else {
             tone();

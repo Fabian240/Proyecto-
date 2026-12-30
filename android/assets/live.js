@@ -24,19 +24,35 @@ const menu=(...keys)=>ul(keys.map(k=>{const m=[...SHORT,...MORE].find(x=>x[0]===
 // ---------- Música ----------
 let song={};
 const readMusic=()=>{try{song=JSON.parse(N.music?.()||'{}')}catch{song={}}};
-const disc=()=>`<span class="disc${song.playing?' turn':''}"></span>`;
-const musicBar=()=>song.playing?`<div class="tune">${disc()}<button class="who" data-go="musica"><strong>Hay música sonando</strong><small>Toca para ver los botones</small></button><button class="bare" data-do="music" data-arg="toggle" aria-label="Pausar">${svg('pause')}</button><button class="bare" data-do="music" data-arg="next" aria-label="Siguiente">${svg('next')}</button></div>`
- :`<div class="tune">${disc()}<button class="who" data-do="music" data-arg="play"><strong>Poner música</strong><small>Sigue con lo último de Spotify</small></button><button class="bare" data-do="music" data-arg="play" aria-label="Poner música">${svg('play')}</button></div>`;
+const named=()=>!!song.title&&(song.known||!song.here);
+const disc=()=>named()&&song.art?`<img class="art" alt="" src="data:image/jpeg;base64,${song.art}">`:`<span class="disc${song.playing?' turn':''}"></span>`;
+const musicText=()=>named()?[song.title,[song.artist,song.device].filter(Boolean).join(' · ')||'Spotify']:song.playing?['Hay música sonando','Toca para ver los botones']:['Poner música','Sigue con lo último de Spotify'];
+const musicBar=()=>{const [a,b]=musicText(),off=!song.playing&&!named();return `<div class="tune">${disc()}<button class="who" ${off?'data-do="music" data-arg="play"':'data-go="musica"'}><strong>${esc(a)}</strong><small>${esc(b)}</small></button><button class="bare" data-do="music" data-arg="toggle" aria-label="${song.playing?'Pausar':'Poner música'}">${svg(song.playing?'pause':'play')}</button>${off?'':`<button class="bare" data-do="music" data-arg="next" aria-label="Siguiente">${svg('next')}</button>`}</div>`};
 const paintMusic=()=>{readMusic();document.querySelectorAll('[data-music]').forEach(e=>{const h=e.dataset.music==='big'?musicBig():musicBar();if(e.last!==h){e.last=h;e.innerHTML=h}})};
-const musicBig=()=>`<div class="tune big">${disc()}<div class="who"><strong>${song.playing?'Hay música sonando':'Nada sonando'}</strong><small>${song.playing?'Con estos botones la controlas':'Toca ▶ y Spotify sigue con lo último'}</small></div></div><div class="keys five">${[['quieter','Vol −'],['prev','','prev','Anterior'],['toggle','',song.playing?'pause':'play',song.playing?'Pausar':'Seguir'],['next','','next','Siguiente'],['louder','Vol +']].map(([k,t,i,l])=>`<button data-do="music" data-arg="${k}"${l?` aria-label="${l}"`:''}>${i?svg(i):t}</button>`).join('')}</div>`;
-DO.music=k=>{N.musicDo?.(k);setTimeout(paintMusic,500)};
+const musicBig=()=>`<div class="tune big">${disc()}<div class="who"><strong>${named()?esc(song.title):song.playing?'Hay música sonando':'Nada sonando'}</strong><small>${named()?esc(song.artist||'Spotify'):song.playing?'Con estos botones la controlas':'Toca ▶ y Spotify sigue con lo último'}</small>${named()&&song.device?`<small>Suena en ${esc(song.device)}</small>`:''}</div></div>${song.problem?`<p class="dim">${esc(song.problem)}</p>`:''}<div class="keys five">${[['quieter','Vol −'],['prev','','prev','Anterior'],['toggle','',song.playing?'pause':'play',song.playing?'Pausar':'Seguir'],['next','','next','Siguiente'],['louder','Vol +']].map(([k,t,i,l])=>`<button data-do="music" data-arg="${k}"${l?` aria-label="${l}"`:''}>${i?svg(i):t}</button>`).join('')}</div>`;
+DO.music=k=>{N.musicDo?.(k);setTimeout(paintMusic,500);setTimeout(paintMusic,1800)};
 setInterval(()=>{if(!document.hidden&&stage==='home'&&document.querySelector('[data-music]'))paintMusic()},2500);
-PAGES.musica={tab:'cuarto',title:'Música',draw(){readMusic();const f=P().playlist;return `<h1>Música</h1><div data-music="big">${musicBig()}</div>
- <h2 class="sec">Tu playlist de jugar</h2>${f?`<div class="acts">${btn('playlist','Ponerla ahora','main')}${btn('noplaylist','Cambiarla','')}</div>`:`<form class="f" data-form="playlist">${field('url','Enlace de la playlist','placeholder="https://open.spotify.com/playlist/..." autocapitalize="none"')}<button>Guardar</button></form><p class="dim">En Spotify abre la playlist, toca los tres puntos, Compartir y Copiar enlace.</p>`}
+PAGES.musica={tab:'cuarto',title:'Música',draw(){readMusic();const f=P().playlist;return `<h1>Música</h1><div data-music="big">${musicBig()}</div>${named()&&song.url?btn('opensong','Abrir en Spotify','wide'):''}
+ ${account()}<h2 class="sec">Tu playlist de jugar</h2>${f?`<div class="acts">${btn('playlist','Ponerla ahora','main')}${btn('noplaylist','Cambiarla','')}</div>`:`<form class="f" data-form="playlist">${field('url','Enlace de la playlist','placeholder="https://open.spotify.com/playlist/..." autocapitalize="none"')}<button>Guardar</button></form><p class="dim">En Spotify abre la playlist, toca los tres puntos, Compartir y Copiar enlace.</p>`}
  <h2 class="sec">Con «Voy a jugar»</h2>${ul([sw('playMusic','Poner música sola','Al empezar la rutina',P().playMusic)])}`}};
+let lists=null,players=null,linking=false;
+const spot0=(op,arg='')=>ask(id=>N.spotify(id,op,arg));
+const account=()=>!N.spotify?'':!song.linked?`<div class="card mt"><b>${song.expired?'Vuelve a conectar Spotify':'Conecta tu Spotify'}</b><p class="dim">${song.expired?'El permiso dura seis meses y ya venció.':'Para ver la canción y la carátula, y escoger tus playlists. Entras en la página de Spotify: Vigía no ve tu contraseña.'}</p>${song.client?btn('link',linking?'Esperando a Spotify... Abrir otra vez':'Conectar Spotify','main wide nomargin'):`<form class="f" data-form="client">${field('id','ID de cliente','autocapitalize="none" autocomplete="off"')}<button class="main">Guardar</button></form>`}</div>`
+ :`<h2 class="sec">Tus playlists</h2>${lists?lists.length?ul(lists.map(l=>tap('music',esc(l.name),'','start',l.uri))):'<p class="dim">No encontré playlists en tu cuenta.</p>':btn('lists','Ver mis playlists','wide')}
+ <h2 class="sec">Dónde suena</h2>${players?players.length?ul(players.map(d=>tap(d.type==='Smartphone'?'music':d.type==='GameConsole'?'pad':'tv',esc(d.name),d.active?'Sonando aquí':'Pasar la música aquí','move',d.id))):'<p class="dim">Abre Spotify en el aparato que quieras y busca otra vez.</p>':''}${btn('players',players?'Buscar otra vez':'Buscar aparatos','wide')}${btn('unlink','Desconectar Spotify','link')}`;
+DO.link=()=>{linking=true;N.spotifyLink();drawPage()};
+window.onSpotify=why=>{linking=false;lists=players=null;readMusic();if(stage==='home'){if(view==='musica')drawPage();say(why||'Spotify conectado')}};
+DO.opensong=()=>N.go('playlist',song.url)||N.go('link',song.url);
+DO.lists=()=>run(async()=>{lists=await spot0('lists')});DO.players=()=>run(async()=>{players=await spot0('devices')});
+DO.start=u=>run(async()=>{await spot0('start',u);say('Va la música');setTimeout(paintMusic,1500)});
+DO.move=d=>run(async()=>{await spot0('move',d);await wait(1200);players=await spot0('devices')});
+DO.unlink=()=>run(async()=>{await spot0('forget');lists=players=null;say('Spotify desconectado')});
+FORMS.client=async f=>{await spot0('client',need(f.id,'Pega el ID de cliente').toLowerCase());done('Guardado. Ahora conéctalo.')};
+/** Pone la playlist guardada: directo si hay cuenta; si no, abriendo Spotify. */
+const putList=async()=>{readMusic();if(song.linked){try{await spot0('start',P().playlist);return true}catch(e){if(e.code!=='device')throw e}}if(!N.go('playlist',P().playlist))throw new Error('No encontré Spotify en este teléfono');return false};
 DO.allow=k=>N.allow(k);
 FORMS.playlist=async f=>{const u=need(f.url,'Pega el enlace').split('?')[0];if(!/^https:\/\/open\.spotify\.com\/[\w/-]+$/.test(u))throw new Error('Tiene que ser un enlace de Spotify');await pref('playlist',u);done('Playlist guardada')};
-DO.playlist=()=>{if(!N.go('playlist',P().playlist))say('No encontré Spotify en este teléfono')};DO.noplaylist=()=>run(()=>pref('playlist',''));
+DO.playlist=()=>run(async()=>{if(await putList())say('Va tu playlist')});DO.noplaylist=()=>run(()=>pref('playlist',''));
 
 // ---------- Televisor ----------
 const tv=(d,arg='')=>api('home:tv',{do:d,arg});
@@ -116,7 +132,7 @@ let waking=0;
 DO.play=()=>{goto('jugar');return begin()};
 const begin=()=>run(async()=>{const m=modes(),work=[],g=current();waking=0;
  if(m.tv)work.push(['Televisor',async()=>{await tv('on');if(hdmi()){await wait(2500);await tv(hdmi())}return [hdmi()?'Encendido y en la PS4':'Encendido']}]);
- if(P().playMusic)work.push(['Música',async()=>{N.musicDo('play');await wait(1500);readMusic();return song.playing?['Ya está sonando']:['Le pedí a Spotify que siga']}]);
+ if(P().playMusic)work.push(['Música',async()=>{readMusic();if(P().playlist&&song.linked&&!song.playing){try{await spot0('start',P().playlist);return ['Va tu playlist']}catch{}}N.musicDo('play');await wait(1500);readMusic();return song.playing?[named()?esc(song.title):'Ya está sonando']:['Le pedí a Spotify que siga']}]);
  work.push(['Internet',async()=>{const {ms}=await hm('ping');return [ms<0?'Sin internet':`Responde en ${ms} ms, ${rate(ms)[0].toLowerCase()}`,rate(ms)[1]]}]);
  if(H.consoles.length)work.push(['Consola',async()=>{await hm('look');const c=nowOn();if(c)return [`${esc(c.name)} encendida`];waking=Date.now()+3e5;return ['Falta prenderla','warn']}]);
  await sequence('jugar',work);await hm('home')});
@@ -286,7 +302,7 @@ const guess=()=>{const t=typed.trim();if(!$('guess'))return;if(!t){$('guess').te
 FORMS.jot=async f=>{const t=need(f.text,'Escribe algo'),o=order(t);typed='';document.activeElement.blur();if(o){lock(false);say(await obey(o));return}const j=jot(t),[a,b]=SAYS[j.kind](j);try{await STORE[j.kind](j)}catch(e){typed=t;throw e}say(`${a}: ${b}`)};
 
 // ---------- Voz ----------
-const ORDERS={play:'Voy a jugar',finish:'Ya terminé',sleep:'Me voy a dormir',alarm:'Poner el despertador',youtube:'Buscar en YouTube',tvyoutube:'Buscar en el TV',tvapp:'Abrir en el TV',wake:'Prender la consola',tvps:'Pasar el TV a la PS4',tv:'Televisor',music:'Música',spot:'Decirte dónde quedaste',today:'Decirte lo de hoy',time:'Decirte cuánto has jugado',net:'Medir tu internet',who:'Contar los aparatos del wifi',pick:'Escogerte un juego'};
+const ORDERS={play:'Voy a jugar',finish:'Ya terminé',sleep:'Me voy a dormir',alarm:'Poner el despertador',youtube:'Buscar en YouTube',tvyoutube:'Buscar en el TV',tvapp:'Abrir en el TV',wake:'Prender la consola',tvps:'Pasar el TV a la PS4',tv:'Televisor',music:'Música',song:'Decirte qué suena',list:'Poner una playlist',spot:'Decirte dónde quedaste',today:'Decirte lo de hoy',time:'Decirte cuánto has jugado',net:'Medir tu internet',who:'Contar los aparatos del wifi',pick:'Escogerte un juego'};
 /** Hace una orden y devuelve lo que hay que responder. */
 async function obey([k,arg]){const g=current();switch(k){
  case 'play':DO.play();return 'Dale, preparo todo';case 'finish':goto('terminar');return 'Buena partida. ¿Dónde quedaste?';case 'sleep':DO.sleep();return 'Que descanses';
@@ -294,6 +310,8 @@ async function obey([k,arg]){const g=current();switch(k){
  case 'youtube':N.go('youtube',arg);return 'Buscando en YouTube';case 'tvyoutube':await guide(arg,true);return 'Mira el televisor';case 'tvapp':await tv('app',APPS[arg]);return `Abriendo ${arg} en el televisor`;
  case 'wake':DO.wake();return 'Abro Remote Play para prenderla';case 'tvps':if(!hdmi())return 'Primero dime en qué HDMI está, en Televisor';await tv(hdmi());return 'Listo';case 'tv':await tv(arg);return {on:'Televisor encendido',off:'Televisor apagado'}[arg]||'Listo';
  case 'music':N.musicDo(arg);return {pause:'En pausa',play:'Va la música'}[arg]||'Listo';
+ case 'song':readMusic();return named()&&song.playing?`Suena ${song.title}${song.artist?`, de ${song.artist}`:''}`:song.linked?'No veo ninguna canción sonando':'Conecta Spotify en Música y te digo';
+ case 'list':{readMusic();if(!song.linked)return 'Conecta Spotify en Música primero';lists=lists||await spot0('lists');const w=plain(arg),l=lists.find(x=>plain(x.name)===w)||lists.find(x=>plain(x.name).includes(w));if(!l)return `No encontré la playlist ${arg}`;await spot0('start',l.uri);return `Va ${l.name}`}
  case 'spot':return g?spot(g)?`En ${g} anotaste: ${spot(g).text}`:`No anotaste nada en ${g}`:'Todavía no te he visto jugar';
  case 'today':{const d=document.createElement('div');d.innerHTML=agenda(0,0).join('');const t=[...d.querySelectorAll('strong')].map(x=>x.textContent);return t.length?`Hoy tienes: ${t.join(', ')}`:'Hoy no tienes nada anotado'}
  case 'time':{const t=played(day0())*60;return t>=1?`Hoy llevas ${long(t).replace(/(\d+) h/,'$1 horas').replace(/ min$/,' minutos')} de juego`:'Hoy no has jugado'}

@@ -8,12 +8,17 @@ import android.view.KeyEvent;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 /**
- * Controla la música que ya suena en el teléfono, con los mismos botones que unos audífonos. No pide
- * leer notificaciones, así que sabe si algo suena pero no qué canción es.
+ * La música. Lo que suena en este teléfono se controla con los mismos botones que unos audífonos; con
+ * la cuenta de Spotify conectada se ve la canción y se controla también lo que suena en otro aparato.
  */
 final class Music {
     static final String SPOTIFY = "com.spotify.music";
+    static final ExecutorService WORK = Executors.newSingleThreadExecutor();
+    private static volatile boolean asking;
 
     private Music() { }
 
@@ -21,12 +26,58 @@ final class Music {
         return context.getSystemService(AudioManager.class).isMusicActive();
     }
 
+    /** Responde con lo que ya sabe y, si hace rato no pregunta, pregunta para la próxima vez. */
     static JSONObject state(Context context) throws JSONException {
-        return new JSONObject().put("playing", playing(context));
+        Spotify spotify = Phone.get(context).spotify;
+        boolean here = playing(context);
+        JSONObject out = new JSONObject(spotify.song().toString());
+        out.put("here", here).put("playing", here || out.optBoolean("playing")).put("known", out.optBoolean("playing"))
+                .put("linked", spotify.linked()).put("expired", spotify.expired())
+                .put("client", !spotify.client().isEmpty()).put("problem", spotify.problem());
+        if (spotify.stale() && !asking) {
+            asking = true;
+            WORK.execute(() -> {
+                try {
+                    spotify.look();
+                } catch (Exception ignored) {
+                    // se queda lo último que se supo
+                } finally {
+                    asking = false;
+                }
+            });
+        }
+        return out;
     }
 
     /** play, pause, toggle, next, prev, louder, quieter o low. */
     static void order(Context context, String what) {
+        Spotify spotify = Phone.get(context).spotify;
+        boolean here = playing(context);
+        if (what.equals("toggle")) what = here || spotify.song().optBoolean("playing") ? "pause" : "play";
+        boolean own = what.equals("louder") || what.equals("quieter") || what.equals("low");
+        if (own || !spotify.linked() || here && !what.equals("play")) {
+            here(context, what);
+            try {
+                if (what.equals("pause")) spotify.mark(false);
+                else if (!own) spotify.mark(true);
+            } catch (JSONException ignored) {
+                // se corrige en la próxima consulta
+            }
+            return;
+        }
+        if (here) return; // ya está sonando
+        String order = what;
+        WORK.execute(() -> {
+            try {
+                spotify.order(order);
+            } catch (Exception e) {
+                here(context, order);
+            }
+        });
+    }
+
+    /** Solo en este teléfono, sin internet. */
+    static void here(Context context, String what) {
         AudioManager audio = context.getSystemService(AudioManager.class);
         switch (what) {
             case "louder": audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0); break;
@@ -39,10 +90,6 @@ final class Music {
             case "next": key(audio, KeyEvent.KEYCODE_MEDIA_NEXT); break;
             case "prev": key(audio, KeyEvent.KEYCODE_MEDIA_PREVIOUS); break;
             case "pause": key(audio, KeyEvent.KEYCODE_MEDIA_PAUSE); break;
-            case "toggle":
-                if (playing(context)) key(audio, KeyEvent.KEYCODE_MEDIA_PAUSE);
-                else wake(context);
-                break;
             case "play":
                 if (!playing(context)) wake(context);
                 break;

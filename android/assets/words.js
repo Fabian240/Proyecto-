@@ -53,6 +53,8 @@ function order(text,now=new Date()){const p=plain(text).replace(/[.,;]+$/,'').re
  if(/^(?:pausa|para|deten|quita)\b.*\b(musica|cancion|spotify)?$/.test(p)&&/^pausa|musica|cancion|spotify/.test(p))return ['music','pause'];
  if(/\b(siguiente|otra cancion|cambia la cancion|salta)\b/.test(p))return ['music','next'];
  if(/\b(cancion anterior|la anterior)\b/.test(p))return ['music','prev'];
+ if(/\bque (?:cancion|musica)? ?(?:es (?:esta|esa)|esta sonando|suena)\b|\bcomo se llama (?:esta|esa|la) cancion\b/.test(p))return ['song'];
+ if(m=/^(?:pon|reproduce)(?:me)? (?:la |mi )?(?:playlist|lista)(?: de)? (.+)$/.exec(p))return ['list',m[1]];
  if(/^(?:pon|sigue|continua|reproduce)\b.*\b(musica|cancion)\b|^sigue$/.test(p))return ['music','play'];
  if(/\b(?:donde (?:quede|iba|voy)|en que (?:iba|quede))\b/.test(p))return ['spot'];
  if(/\bque (?:tengo|hay)\b.*\b(hoy|pendiente|pendientes)\b|mis pendientes/.test(p))return ['today'];
