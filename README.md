@@ -56,6 +56,8 @@ página los muestre: si no aparece una tabla con esos datos, Vigía lo dice y no
   TV, verde música, morado internet; el rojo solo marca fallas y siempre lleva texto.
 - Carátulas de canciones, juegos y apps del TV, ordenadas por uso. Se piden a su fuente oficial desde
   el teléfono y no se guardan en el repositorio; si falta una, la persona pone su imagen.
+  Comprobado: PlayStation da la carátula por el código del juego que dice la consola (`titlecontainer`),
+  y Google Play publica el ícono de cada app por su nombre de paquete.
 - «Tu día»: qué pasaba en la casa a cada hora, con lo que Vigía alcanzó a anotar.
 - ¿Soy yo o es PlayStation?, mi disco, avance por capítulos, álbum, enviar fotos y videos al TV,
   panel táctil, dictado, favoritos, búsqueda única y preguntas sobre los datos propios.
