@@ -56,6 +56,9 @@ página los muestre: si no aparece una tabla con esos datos, Vigía lo dice y no
 - Volumen del TV con los botones del celular, control en la notificación y apagado con temporizador.
 - Tiempo de una descarga según el cable, historial del cable y aviso si baja a 100 con la PS4 encendida.
 - Spotify: lo que sigue en la cola y pedir un artista por voz.
+- Datos en vivo con la app abierta: TV al instante, consola e internet cada pocos segundos, Spotify
+  según su límite. Cada dato que deja de llegar se marca con la hora de la última lectura.
+- Descartado: que Vigía actúe sola. Solo hace algo cuando la persona lo toca o lo pide.
 
 Con un servidor:
 
