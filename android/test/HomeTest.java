@@ -179,7 +179,7 @@ public class HomeTest {
         Home f = fresh();
         for (int i = 0; i < 6; i++) f.fiber(i < 5 ? -21.5 : -25.6, at(0, 8 + i, 0));
         check(titles(f, at(0, 13, 5)).contains("Está en -25,6 dBm y lo normal era -21,5"), "avisos: fibra débil");
-        check(Router.fiber(new JSONObject("{'light':'Rx óptica: -21.49 dBm'}")) == -21.49 && Double.isNaN(Router.fiber(new JSONObject())), "router: señal de la fibra");
+        check(Router.fiber(new JSONObject("{'light':'Rx óptica: -20.50 dBm'}")) == -20.50 && Double.isNaN(Router.fiber(new JSONObject())), "router: señal de la fibra");
         check(Weather.sky(0).equals("clear") && Weather.sky(3).equals("cloud") && Weather.sky(61).equals("rain") && Weather.sky(95).equals("storm"), "clima: cielos");
     }
 
