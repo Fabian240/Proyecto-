@@ -47,6 +47,12 @@ Para **Spotify** se crea una app en su panel de desarrolladores con la direcció
 `http://127.0.0.1:8765/callback`. El ID de cliente se pega en Música o se pone al compilar con
 `SPOTIFY_ID`; el secreto no se usa. El permiso queda cifrado en el teléfono y dura seis meses.
 
+**Anotado para la próxima versión:**
+
+- Consumo en vivo del puerto LAN en uso (Mbps de bajada y subida), si el router cuenta los datos
+  de cada puerto. Falta comprobarlo; si no los cuenta, no se muestra un número inventado.
+- Cuando solo se lee la señal de la fibra, explicar qué faltó y ofrecer «Copiar informe».
+
 Con un servidor:
 
 - **Consumo y velocidad** de cada usuario, por día y en vivo. Mide el tráfico entre el
