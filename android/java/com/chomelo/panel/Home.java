@@ -23,7 +23,9 @@ final class Home {
         void save(String text) throws Exception;
     }
 
-    static final List<String> LISTS = Arrays.asList("games", "notes", "dates", "costs", "prefs");
+    static final List<String> LISTS = Arrays.asList("games", "notes", "dates", "costs", "prefs",
+            "spots", "todos", "bills", "orders", "friends", "plays", "rules", "wish", "capsules", "goals",
+            "places", "inbox");
     static final List<String> TYPES = Arrays.asList("ps4", "ps5", "xone", "xseries", "x360", "switch");
     private static final int GAP = 40 * 60;      // dos vistazos seguidos son la misma partida
     private static final int PAD_LIFE = 300;     // minutos, hasta aprender la duración real
@@ -51,10 +53,10 @@ final class Home {
     }
 
     private void prepare() throws JSONException {
-        for (String key : new String[]{"consoles", "sessions", "pings", "speeds", "devices"}) {
+        for (String key : new String[]{"consoles", "sessions", "pings", "speeds", "devices", "drops", "fiber"}) {
             if (!data.has(key)) data.put(key, new JSONArray());
         }
-        for (String key : new String[]{"told", "lists"}) {
+        for (String key : new String[]{"told", "lists", "habits"}) {
             if (!data.has(key)) data.put(key, new JSONObject());
         }
         if (!data.has("next")) data.put("next", 1);
@@ -82,20 +84,21 @@ final class Home {
 
     /** Borra lo aprendido, pero conserva consolas y listas. */
     synchronized void forget() throws Exception {
-        for (String key : new String[]{"sessions", "pings", "speeds", "devices", "told", "router"}) data.remove(key);
+        for (String key : new String[]{"sessions", "pings", "speeds", "devices", "told", "router", "drops", "fiber",
+                "habits", "snap", "failing"}) data.remove(key);
         prepare();
         save();
     }
 
     synchronized JSONObject view(long now) throws Exception {
         JSONObject view = new JSONObject(data.toString());
-        view.remove("told");
+        for (String key : new String[]{"told", "snap"}) view.remove(key);
         JSONArray consoles = view.getJSONArray("consoles");
         for (int i = 0; i < consoles.length(); i++) {
             JSONObject c = consoles.getJSONObject(i);
             c.put("padLeft", padLeft(c, now));
         }
-        return view.put("insights", insights(now)).put("now", now);
+        return view.put("insights", insights(now)).put("now", now).put("scene", scene(now));
     }
 
     // ---------- Consolas ----------
@@ -372,6 +375,168 @@ final class Home {
         save();
     }
 
+    // ---------- Lo que va pasando ----------
+
+    /** Señal de la fibra que dice el router, en dBm. */
+    synchronized void fiber(double dbm, long now) throws Exception {
+        JSONArray all = data.getJSONArray("fiber");
+        if (all.length() > 0 && now - all.getJSONArray(all.length() - 1).getLong(0) < 1800) return;
+        sample("fiber", dbm, now, 400);
+    }
+
+    synchronized void weather(JSONObject weather) throws Exception {
+        data.put("weather", weather);
+        save();
+    }
+
+    synchronized JSONObject weather() {
+        return data.optJSONObject("weather");
+    }
+
+    synchronized JSONObject pref() throws JSONException {
+        JSONObject prefs = data.getJSONObject("lists").optJSONObject("prefs");
+        return prefs == null ? new JSONObject() : new JSONObject(prefs.toString());
+    }
+
+    private JSONObject lit(long now) throws JSONException {
+        JSONArray all = data.getJSONArray("consoles");
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject c = all.getJSONObject(i);
+            if (c.getBoolean("on") && now - c.getLong("seen") < GAP) return c;
+        }
+        return null;
+    }
+
+    /**
+     * Compara este momento con el anterior y devuelve las acciones de las reglas que se cumplen.
+     * seen: {home, ping (si se midió), music}. Anota de paso los cortes y las costumbres.
+     */
+    synchronized List<JSONObject> step(JSONObject seen, long now) throws Exception {
+        JSONObject old = data.optJSONObject("snap");
+        JSONObject c = lit(now);
+        boolean home = seen.optBoolean("home");
+        JSONObject snap = new JSONObject().put("on", c != null).put("at", now)
+                .put("home", home || old != null && old.optBoolean("home") && now - old.optLong("left", now) < 900)
+                .put("left", home ? now : old == null ? 0 : old.optLong("left"))
+                .put("down", old != null && old.optBoolean("down"));
+        if (home && seen.has("ping")) {
+            boolean fails = seen.getInt("ping") < 0;
+            if (fails && !data.has("failing")) data.put("failing", now);
+            else if (fails) snap.put("down", true); // a la segunda vez seguida es un corte de verdad
+            else {
+                if (snap.getBoolean("down")) {
+                    JSONArray drops = data.getJSONArray("drops").put(
+                            new JSONArray().put(data.optLong("failing", now)).put(now));
+                    while (drops.length() > 200) drops.remove(0);
+                }
+                data.remove("failing");
+                snap.put("down", false);
+            }
+        }
+        if (c != null && seen.optBoolean("music")) {
+            JSONArray days = data.getJSONObject("habits").optJSONArray("music");
+            if (days == null) days = new JSONArray();
+            if (days.length() == 0 || days.getLong(days.length() - 1) != day(now)) days.put(day(now));
+            while (days.length() > 30) days.remove(0);
+            data.getJSONObject("habits").put("music", days);
+        }
+        data.put("snap", snap);
+        List<JSONObject> actions = new ArrayList<>();
+        if (old != null) {
+            List<String> events = new ArrayList<>();
+            if (snap.getBoolean("on") != old.getBoolean("on")) events.add(snap.getBoolean("on") ? "on" : "off");
+            if (snap.getBoolean("down") != old.getBoolean("down")) events.add(snap.getBoolean("down") ? "down" : "up");
+            if (snap.getBoolean("home") && !old.getBoolean("home")) events.add("home");
+            JSONArray rules = data.getJSONObject("lists").optJSONArray("rules");
+            for (int i = 0; rules != null && i < rules.length(); i++) {
+                JSONObject rule = rules.getJSONObject(i);
+                if (!rule.optBoolean("paused") && matches(rule, events, c, old.getLong("at"), now)) {
+                    JSONArray todo = rule.getJSONArray("do");
+                    for (int j = 0; j < todo.length(); j++) actions.add(todo.getJSONObject(j));
+                }
+            }
+        }
+        save();
+        return actions;
+    }
+
+    private boolean matches(JSONObject rule, List<String> events, JSONObject c, long before, long now)
+            throws Exception {
+        String when = rule.getString("when");
+        if (when.equals("played")) {
+            if (c == null) return false;
+            long minutes = current(c.getInt("id"), now);
+            long limit = Math.max(1, rule.optInt("value", 180));
+            // Una vez por partida: solo al cruzar el límite.
+            return minutes >= limit && minutes - (now - before) / 60 < limit;
+        }
+        if (when.equals("time")) {
+            String[] parts = rule.optString("value").split(":");
+            if (parts.length != 2) return false;
+            long due = at(now).toLocalDate().atTime(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]))
+                    .atZone(zone).toEpochSecond();
+            return before < due && due <= now && now - due < 3600;
+        }
+        return events.contains(when);
+    }
+
+    /** Último ping de la última media hora, o -1. */
+    synchronized int lastPing(long now) throws JSONException {
+        JSONArray all = data.getJSONArray("pings");
+        if (all.length() == 0 || now - all.getJSONArray(all.length() - 1).getLong(0) > 1800) return -1;
+        return all.getJSONArray(all.length() - 1).getInt(1);
+    }
+
+    /** Juego de ahora y dónde quedó la persona, o null si no lo anotó. */
+    synchronized String[] spot(long now) throws Exception {
+        JSONObject c = lit(now);
+        JSONObject spots = data.getJSONObject("lists").optJSONObject("spots");
+        if (c == null || spots == null || !spots.has(c.getString("game"))) return null;
+        return new String[]{c.getString("game"), spots.getJSONObject(c.getString("game")).getString("text")};
+    }
+
+    /** Próxima vez que suena el despertador, en segundos; 0 si está apagado. */
+    static long alarm(JSONObject alarm, long now, ZoneId zone) {
+        String[] parts = alarm == null ? new String[0] : alarm.optString("time").split(":");
+        JSONArray days = alarm == null ? null : alarm.optJSONArray("days"); // 1 es lunes; vacío, todos
+        if (parts.length != 2 || !alarm.optBoolean("on")) return 0;
+        LocalDate today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate();
+        for (int i = 0; i < 8; i++) {
+            LocalDate day = today.plusDays(i);
+            boolean rings = days == null || days.length() == 0;
+            for (int k = 0; days != null && k < days.length(); k++) rings |= days.optInt(k) == day.getDayOfWeek().getValue();
+            long at = day.atTime(Integer.parseInt(parts[0]), Integer.parseInt(parts[1])).atZone(zone).toEpochSecond();
+            if (rings && at > now) return at;
+        }
+        return 0;
+    }
+
+    /** Lo que pinta el paisaje. */
+    synchronized JSONObject scene(long now) throws Exception {
+        java.util.Map<String, Long> played = new java.util.HashMap<>();
+        JSONArray sessions = data.getJSONArray("sessions");
+        for (int i = 0; i < sessions.length(); i++) {
+            JSONObject s = sessions.getJSONObject(i);
+            if (!s.getString("g").isEmpty()) played.merge(s.getString("g"), s.getLong("e") - s.getLong("s"), Long::sum);
+        }
+        List<java.util.Map.Entry<String, Long>> best = new ArrayList<>(played.entrySet());
+        best.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+        JSONArray world = new JSONArray();
+        for (int i = 0; i < Math.min(6, best.size()); i++) {
+            world.put(new JSONArray().put(best.get(i).getKey()).put(best.get(i).getValue() / 60));
+        }
+        JSONArray goals = data.getJSONObject("lists").optJSONArray("goals");
+        int done = 0;
+        for (int i = 0; goals != null && i < goals.length(); i++) done += goals.getJSONObject(i).optBoolean("done") ? 1 : 0;
+        JSONObject weather = data.optJSONObject("weather");
+        JSONObject snap = data.optJSONObject("snap");
+        boolean fresh = weather != null && now - weather.optLong("at") < 3 * 3600;
+        return new JSONObject().put("on", lit(now) != null)
+                .put("down", snap != null && snap.optBoolean("down") && now - snap.getLong("at") < GAP)
+                .put("sky", fresh ? weather.optString("sky", "clear") : "clear")
+                .put("world", world).put("goals", done);
+    }
+
     // ---------- Memoria ----------
 
     static final class Notice {
@@ -513,6 +678,124 @@ final class Home {
         return true;
     }
 
+    private JSONArray list(String key) throws JSONException {
+        JSONArray found = data.getJSONObject("lists").optJSONArray(key);
+        return found == null ? new JSONArray() : found;
+    }
+
+    /** Días hasta el próximo pago de un recibo mensual. */
+    static long until(int day, LocalDate today) {
+        LocalDate due = today.withDayOfMonth(Math.min(day, today.lengthOfMonth()));
+        if (due.isBefore(today)) {
+            LocalDate next = today.plusMonths(1).withDayOfMonth(1);
+            due = next.withDayOfMonth(Math.min(day, next.lengthOfMonth()));
+        }
+        return due.toEpochDay() - today.toEpochDay();
+    }
+
+    /** Pagos, pendientes, partidas, cápsulas y el resumen de la mañana. */
+    private void life(List<Notice> out, long now) throws Exception {
+        ZonedDateTime time = at(now);
+        LocalDate date = time.toLocalDate();
+        long today = date.toEpochDay();
+        JSONObject prefs = pref();
+        List<String> morning = new ArrayList<>();
+        JSONArray bills = list("bills");
+        for (int i = 0; i < bills.length(); i++) {
+            JSONObject b = bills.getJSONObject(i);
+            long left = until(b.getInt("day"), date);
+            String month = date.plusDays(left).toString().substring(0, 7);
+            if (month.equals(b.optString("paid"))) continue;
+            if (left == 0) morning.add("pagar " + b.getString("title"));
+            if ((left == 3 || left <= 1) && time.getHour() >= 8 && tell("bill" + b.getString("title") + left, now)) {
+                out.add(new Notice("Pagar " + b.getString("title"),
+                        left == 0 ? "Vence hoy." : left == 1 ? "Vence mañana." : "Vence en 3 días."));
+            }
+        }
+        JSONArray todos = list("todos");
+        for (int i = 0; i < todos.length(); i++) {
+            JSONObject t = todos.getJSONObject(i);
+            if (t.optBoolean("done") || t.optString("date").isEmpty()) continue;
+            if (LocalDate.parse(t.getString("date")).toEpochDay() <= today) morning.add(t.getString("title"));
+        }
+        JSONArray plays = list("plays");
+        for (int i = 0; i < plays.length(); i++) {
+            JSONObject p = plays.getJSONObject(i);
+            long left = p.getLong("at") - now;
+            if (left > 0 && at(p.getLong("at")).toLocalDate().equals(date)) {
+                morning.add(p.getString("game") + " con " + p.getString("who"));
+            }
+            if (left > 0 && left <= 1800 && tell("play" + p.getLong("at"), now)) {
+                out.add(new Notice(p.getString("game") + " con " + p.getString("who"),
+                        "Es en " + Math.max(1, left / 60) + " minutos. Prende la consola y revisa el internet."));
+            }
+        }
+        JSONArray capsules = list("capsules");
+        for (int i = 0; i < capsules.length(); i++) {
+            JSONObject c = capsules.getJSONObject(i);
+            if (!c.optBoolean("open") && LocalDate.parse(c.getString("date")).toEpochDay() <= today
+                    && tell("capsule" + c.getLong("at"), now)) {
+                out.add(new Notice("Se abrió una cápsula del tiempo", "La guardaste hace tiempo para hoy. Ábrela en Vigía."));
+            }
+        }
+        if (list("wish").length() > 0 && time.getDayOfWeek() == java.time.DayOfWeek.FRIDAY && time.getHour() >= 17
+                && tell("wish", now)) {
+            out.add(new Notice("¿Bajó algún juego que quieres?", "Revisa si bajaron de precio: en Ofertas abres cada uno con un toque."));
+        }
+        if (prefs.optBoolean("plus")) {
+            // Los juegos de PS Plus cambian el primer martes de cada mes.
+            LocalDate first = date.with(java.time.temporal.TemporalAdjusters.firstInMonth(java.time.DayOfWeek.TUESDAY));
+            LocalDate next = date.isBefore(first) ? first
+                    : date.plusMonths(1).with(java.time.temporal.TemporalAdjusters.firstInMonth(java.time.DayOfWeek.TUESDAY));
+            if (date.equals(first) && time.getHour() >= 12 && tell("plusnew", now)) {
+                out.add(new Notice("Cambian los juegos de PS Plus", "Hoy suelen salir los nuevos. Reclámalos aunque no los juegues ya."));
+            } else if (next.toEpochDay() - today == 2 && time.getHour() >= 10 && tell("plusend", now)) {
+                out.add(new Notice("Últimos días de los juegos de PS Plus",
+                        "El martes suelen cambiar. Si te falta alguno de este mes, reclámalo."));
+            }
+        }
+        if (prefs.optBoolean("morning") && time.getHour() >= 6 && time.getHour() < 12 && !morning.isEmpty()
+                && tell("morning", now)) {
+            out.add(new Notice(morning.size() == 1 ? "Hoy tienes una cosa" : "Hoy tienes " + morning.size() + " cosas",
+                    String.join(". ", morning) + "."));
+        }
+        JSONArray fiber = data.getJSONArray("fiber");
+        if (fiber.length() > 0) {
+            JSONArray last = fiber.getJSONArray(fiber.length() - 1);
+            List<Double> all = new ArrayList<>();
+            for (int i = 0; i < fiber.length(); i++) all.add(fiber.getJSONArray(i).getDouble(1));
+            double usual = middle(all, 0.5);
+            boolean weak = last.getDouble(1) < -27 || fiber.length() >= 5 && last.getDouble(1) < usual - 3;
+            if (weak && now - last.getLong(0) < 86400 && tell("fiber", now)) {
+                out.add(new Notice("La señal de tu fibra bajó", String.format(new java.util.Locale("es"),
+                        "Está en %.1f dBm y lo normal era %.1f. Revisa que el cable delgado no esté doblado. "
+                                + "Si sigue así, repórtalo a tu empresa.", last.getDouble(1), usual)));
+            }
+        }
+        int worst = worstBlock(now);
+        int minute = time.getHour() * 60 + time.getMinute();
+        if (worst >= 0 && lit(now) != null && worst * 120 - minute > 0 && worst * 120 - minute <= 60 && tell("worst", now)) {
+            out.add(new Notice("En un rato sube tu ping", "Casi siempre se pone lento de " + hours(worst)
+                    + ". Si vas a jugar en línea, aprovecha ahora."));
+        }
+    }
+
+    /** Bloque de dos horas en que el internet casi siempre va peor, o -1 si no se nota. */
+    private int worstBlock(long now) throws JSONException {
+        List<Double> all = pings(now - 14 * 86400, -1);
+        if (all.size() < 60) return -1;
+        double usual = middle(all, 0.5);
+        int worst = -1;
+        double high = usual * 1.4;
+        for (int block = 0; block < 12; block++) {
+            List<Double> some = pings(now - 14 * 86400, block);
+            if (some.size() < 8) continue;
+            double value = middle(some, 0.5);
+            if (value > high) { high = value; worst = block; }
+        }
+        return worst;
+    }
+
     /** Avisos que tocan ahora. */
     synchronized List<Notice> notices(long now) throws Exception {
         List<Notice> list = new ArrayList<>();
@@ -572,6 +855,7 @@ final class Home {
                                 + ". Puede ser una descarga en casa o tu proveedor. Usa «¿Por qué está lento?»."));
             }
         }
+        life(list, now);
         JSONArray dates = data.getJSONObject("lists").optJSONArray("dates");
         long today = at(now).toLocalDate().toEpochDay();
         for (int i = 0; dates != null && i < dates.length(); i++) {

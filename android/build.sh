@@ -20,7 +20,7 @@ for repo in https://repo1.maven.org https://maven-central.storage-download.googl
 done
 echo "$JSCH_SHA256  build/jsch.jar" | sha256sum -c --quiet
 
-cp assets/* build/assets/
+cp -r assets/* build/assets/
 ./bundle.sh build/assets
 
 "$TOOLS/aapt2" compile --dir res -o build/res.zip

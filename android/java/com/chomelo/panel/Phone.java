@@ -58,7 +58,18 @@ final class Phone implements Local.Network {
                 }
             }
         }, ZoneId.systemDefault());
-        local = new Local(home, this);
+        Vault tv = new Vault(context, "tv");
+        local = new Local(home, this, new Local.Safe() {
+            @Override
+            public String load() {
+                return tv.load();
+            }
+
+            @Override
+            public void save(String text) throws Exception {
+                tv.save(text);
+            }
+        });
     }
 
     /** Con una VPN encendida la red activa es la VPN: se busca el wifi por su nombre. */

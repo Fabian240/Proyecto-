@@ -13,11 +13,21 @@ final class Local {
         String own();
     }
 
+    /** Lugar cifrado para el enlace con el TV. */
+    interface Safe {
+        String load();
+        void save(String text) throws Exception;
+    }
+
     static String speedUrl = "https://speed.cloudflare.com/__down?bytes=80000000";
     private final Home home;
     private final Network network;
+    private final Safe safe;
+    private Tv tv;
+    private Tv.Pairing pairing;
 
-    Local(Home home, Network network) {
+    Local(Home home, Network network, Safe safe) {
+        this.safe = safe;
         this.home = home;
         this.network = network;
     }
@@ -65,12 +75,15 @@ final class Local {
                 needWifi();
                 JSONObject status = Router.status(args);
                 JSONArray listed = Router.devices(args, network.gateway());
+                double light = Router.fiber(args);
+                if (!Double.isNaN(light)) home.fiber(light, now);
                 if (status != null) {
                     consoles(); // para saber si el cable lento es de verdad o la consola está en reposo
                     home.router(status, now());
                 }
                 if (listed.length() > 0) merge(listed);
-                return new JSONObject().put("status", status != null).put("devices", listed.length());
+                return new JSONObject().put("status", status != null).put("devices", listed.length())
+                        .put("fiber", !Double.isNaN(light));
             }
             case "speed": {
                 if (!network.wifi() && !args.optBoolean("data")) {
@@ -85,11 +98,161 @@ final class Local {
                 home.speed(mbps, now);
                 return new JSONObject().put("mbps", mbps);
             }
+            case "weather": {
+                String city = home.pref().optString("city").trim();
+                JSONObject old = home.weather();
+                boolean same = old != null && city.equals(old.optString("city"));
+                if (city.isEmpty()) home.weather(null);
+                else if (!same || now - old.optLong("at") > 1800) home.weather(Weather.now(city, old, now));
+                break;
+            }
+            case "tvs": needWifi(); return tvs();
+            case "tvpair": {
+                needWifi();
+                String ip = args.getString("ip");
+                if (!ip.matches("\\d{1,3}(\\.\\d{1,3}){3}")) throw new Ssh.Failure("form", "La IP no es válida");
+                synchronized (safe) {
+                    if (pairing != null) pairing.cancel();
+                    pairing = null;
+                    pairing = Tv.pair(ip);
+                }
+                return JSONObject.NULL;
+            }
+            case "tvcode": {
+                synchronized (safe) {
+                    if (pairing == null) throw new Ssh.Failure("form", "Empieza el enlace otra vez");
+                    safe.save(pairing.finish(args.getString("code")).toString());
+                    pairing = null;
+                    if (tv != null) tv.close();
+                    tv = null;
+                }
+                return JSONObject.NULL;
+            }
+            case "tvforget":
+                synchronized (safe) {
+                    safe.save(null);
+                    if (tv != null) tv.close();
+                    tv = null;
+                }
+                return JSONObject.NULL;
+            case "tv": return tv(args.getString("do"), args.optString("arg"));
             case "set": home.set(args.getString("key"), args.get("value")); break;
             case "forgetMemory": home.forget(); break;
             default: throw new Ssh.Failure("bug", "Operación desconocida");
         }
         return home.view(now());
+    }
+
+    boolean hasTv() {
+        return safe.load() != null;
+    }
+
+    /** Televisores de la red que aceptan este control: [{ip, name}]. */
+    private JSONArray tvs() throws Exception {
+        String own = network.own();
+        if (own == null) throw new Ssh.Failure("network", "Conéctate al wifi de tu casa");
+        String base = own.substring(0, own.lastIndexOf('.') + 1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(64);
+        try {
+            java.util.Map<String, java.util.concurrent.Future<Boolean>> all = new java.util.LinkedHashMap<>();
+            for (int i = 1; i < 255; i++) {
+                String ip = base + i;
+                all.put(ip, pool.submit(() -> Tv.speaks(ip)));
+            }
+            JSONArray devices = home.view(now()).getJSONArray("devices");
+            JSONArray found = new JSONArray();
+            for (java.util.Map.Entry<String, java.util.concurrent.Future<Boolean>> e : all.entrySet()) {
+                if (!e.getValue().get()) continue;
+                String name = "";
+                for (int i = 0; i < devices.length(); i++) {
+                    JSONObject d = devices.getJSONObject(i);
+                    if (d.getString("ip").equals(e.getKey())) {
+                        name = d.getString("label").isEmpty() ? d.getString("name") : d.getString("label");
+                    }
+                }
+                found.put(new JSONObject().put("ip", e.getKey()).put("name", name));
+            }
+            return found;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** Teclas de Android que se pueden mandar, por su nombre en la pantalla. */
+    private static int key(String name) throws Ssh.Failure {
+        switch (name) {
+            case "home": return 3;
+            case "back": return 4;
+            case "up": return 19;
+            case "down": return 20;
+            case "left": return 21;
+            case "right": return 22;
+            case "ok": return 23;
+            case "louder": return 24;
+            case "quieter": return 25;
+            case "power": return 26;
+            case "enter": return 66;
+            case "erase": return 67;
+            case "play": return 85;
+            case "mute": return 164;
+            case "input": return 178;
+            case "hdmi1": return 243;
+            case "hdmi2": return 244;
+            case "hdmi3": return 245;
+            case "hdmi4": return 246;
+            default: throw new Ssh.Failure("bug", "Botón desconocido");
+        }
+    }
+
+    Object tv(String action, String arg) throws Exception {
+        needWifi();
+        Tv tv;
+        synchronized (safe) {
+            if (this.tv == null) {
+                String saved = safe.load();
+                if (saved == null) throw new Ssh.Failure("tv", "Primero enlaza tu televisor");
+                this.tv = new Tv(new JSONObject(saved));
+            }
+            tv = this.tv;
+        }
+        switch (action) {
+            case "state": return tv.state();
+            case "on": tv.power(true); break;
+            case "off": tv.power(false); break;
+            case "write": tv.write(arg); break;
+            case "app": {
+                if (!arg.startsWith("https://")) throw new Ssh.Failure("bug", "Enlace no válido");
+                tv.app(arg);
+                break;
+            }
+            default: tv.key(key(action));
+        }
+        return JSONObject.NULL;
+    }
+
+    /** Un vistazo completo a la casa. Devuelve las acciones que tocan según las reglas. */
+    List<JSONObject> step(boolean music) throws Exception {
+        JSONObject seen = new JSONObject().put("music", music).put("home", false);
+        if (network.wifi()) {
+            consoles();
+            int ms = Lan.ping();
+            boolean here = atHome();
+            seen.put("home", here).put("ping", ms);
+            if (here) home.ping(ms, now());
+        }
+        return home.step(seen, now());
+    }
+
+    /** Estamos en casa si responde alguna consola o el TV conocido, aunque estén en reposo. */
+    private boolean atHome() throws Exception {
+        JSONArray all = home.consoles();
+        for (int i = 0; i < all.length(); i++) {
+            if (all.getJSONObject(i).optBoolean("answered")) return true;
+        }
+        String saved = safe.load();
+        if (saved != null && Tv.speaks(new JSONObject(saved).getString("ip"))) return true;
+        String own = network.own();
+        return own != null && home.familiar(Lan.known(own, home.view(now()).getJSONArray("devices")));
     }
 
     /** sure: el usuario está en casa. En segundo plano solo cuenta si la red se parece. */

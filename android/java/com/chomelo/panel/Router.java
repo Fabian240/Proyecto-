@@ -40,6 +40,13 @@ final class Router {
         return m.find() ? Integer.parseInt(m.group(1)) : -1;
     }
 
+    /** Señal de la fibra en dBm, que el router muestra sin contraseña; NaN si no sale. */
+    static double fiber(JSONObject page) {
+        Matcher m = Pattern.compile("(-\\d{1,2}(?:[.,]\\d+)?) ?dBm").matcher(page.optString("light"));
+        double value = m.find() ? Double.parseDouble(m.group(1).replace(',', '.')) : Double.NaN;
+        return value > -45 && value < -3 ? value : Double.NaN;
+    }
+
     /** Estado del router, o null si esa página no lo muestra. */
     static JSONObject status(JSONObject page) throws JSONException {
         JSONObject out = new JSONObject();

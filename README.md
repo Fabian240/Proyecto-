@@ -27,12 +27,21 @@ Sin servidor (todo se guarda en el teléfono):
   ni tampoco su temperatura.
 - **Wifi e internet:** aparatos conectados, aviso de aparato nuevo, ping, velocidad y revisión
   de por qué está lento. El consumo de cada aparato solo lo sabe el router.
-- **Mi router** (MitraStar GPT-2841GX2X2): abre su página dentro de la app y lee cortes, puertos,
-  carga y aparatos. Solo navega y lee; la contraseña se guarda cifrada y se escribe una vez por
-  lectura, porque a los tres fallos el router se bloquea. No guarda la IP pública ni otras claves.
+- **Mi router** (MitraStar GPT-2841GX2X2): con la contraseña guardada una vez, lee cortes, fibra,
+  puertos y aparatos sin mostrar su página. Prueba la contraseña una sola vez, porque a los tres
+  fallos el router se bloquea. Los cambios (visitas, reinicio) los confirma siempre la persona.
+  No guarda la IP pública ni otras claves.
 - **Memoria:** rutina, avisos de lo raro, resumen semanal y logros. Son reglas, no inteligencia
   artificial, y se puede ver y borrar.
-- **Modo Gamer**, cuatro widgets, botón rápido y etiqueta NFC (`vigia://gamer`).
+- **Horizonte vivo:** un paisaje original que sigue la hora, el clima (Open-Meteo, solo recibe la
+  ciudad), la consola y los cortes. También es widget, tablero y fondo de pantalla.
+- **Acciones:** «Voy a jugar», «Ya terminé», «Me voy a dormir», reglas propias, voz, gestos, burbuja
+  flotante y despertador.
+- **Televisor** con Google TV o Android TV, por el protocolo de su control remoto. **Música** con
+  los botones del reproductor activo; ver la canción pide el acceso a notificaciones.
+- **Encender la PS4** abre PS Remote Play, la app oficial. Vigía no usa claves de Sony.
+- **Día a día:** dónde quedé, retos, cápsulas, pendientes, pagos, compras, ahorro y ofertas (abre la
+  PS Store; el precio se mira allí).
 
 Con un servidor:
 

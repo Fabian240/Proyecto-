@@ -7,20 +7,22 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 
-/** Notificaciones: alertas de los servidores, cosas de la casa y el Modo Gamer. */
+/** Notificaciones: servidores, casa, seguimiento y despertador. */
 final class Notices {
     static final String SERVERS = "alerts";
     static final String HOME = "home";
     static final String RUNNING = "running";
+    static final String ALARM = "alarm";
 
     private Notices() { }
 
     static Notification.Builder build(Context context, String channel, String title, String text) {
         int name = channel.equals(SERVERS) ? R.string.alerts
-                : channel.equals(HOME) ? R.string.house : R.string.running;
-        context.getSystemService(NotificationManager.class).createNotificationChannel(
-                new NotificationChannel(channel, context.getString(name), channel.equals(RUNNING)
-                        ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_HIGH));
+                : channel.equals(HOME) ? R.string.house : channel.equals(ALARM) ? R.string.alarm : R.string.running;
+        NotificationChannel kind = new NotificationChannel(channel, context.getString(name), channel.equals(RUNNING)
+                ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_HIGH);
+        if (channel.equals(ALARM)) kind.setSound(null, null); // el sonido lo pone el despertador
+        context.getSystemService(NotificationManager.class).createNotificationChannel(kind);
         return new Notification.Builder(context, channel)
                 .setSmallIcon(R.drawable.bell)
                 .setColor(context.getColor(R.color.brand))

@@ -135,6 +135,23 @@ final class Lan {
         }
     }
 
+    /** Pregunta rápida: cuáles de los aparatos con nombre propio siguen en su sitio y se llaman igual. */
+    static JSONArray known(String own, JSONArray devices) throws Exception {
+        JSONArray found = new JSONArray();
+        String base = own.substring(0, own.lastIndexOf('.') + 1);
+        for (int i = 0, tried = 0; i < devices.length() && tried < 6 && found.length() == 0; i++) {
+            JSONObject d = devices.getJSONObject(i);
+            String name = d.getString("name");
+            if (name.isEmpty() || name.equals("Este celular") || d.getString("kind").equals("router")
+                    || !d.getString("ip").startsWith(base)) continue;
+            tried++;
+            if (alive(d.getString("ip"), 300) && name.equals(mdns(d.getString("ip")))) {
+                found.put(new JSONObject().put("ip", d.getString("ip")).put("name", name));
+            }
+        }
+        return found;
+    }
+
     private static int last(String ip) {
         return Integer.parseInt(ip.substring(ip.lastIndexOf('.') + 1));
     }

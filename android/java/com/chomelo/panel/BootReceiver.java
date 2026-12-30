@@ -4,12 +4,18 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-/** Al encender el teléfono o actualizar la app, retoma el aviso inmediato. */
+/** Al encender el teléfono o actualizar la app retoma todo; también recibe los botones de música. */
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        WatchService.preferences(context).edit().putBoolean(WatchService.GAMER, false).apply();
-        if (WatchService.instant(context)) WatchService.send(context, WatchService.INSTANT);
+        String action = String.valueOf(intent.getAction());
+        if (action.startsWith("music.")) {
+            Music.order(context, action.substring(6));
+            return;
+        }
+        WatchService.unquiet(context);
+        WatchService.resume(context);
+        Alarm.plan(context);
         Widgets.update(context);
     }
 }

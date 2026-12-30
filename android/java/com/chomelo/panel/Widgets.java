@@ -20,7 +20,7 @@ import org.json.JSONObject;
 
 import java.util.Locale;
 
-/** Los cuatro widgets negros. Todos leen lo mismo y se actualizan juntos. */
+/** Los cuatro widgets. Todos leen lo mismo y se actualizan juntos. */
 public abstract class Widgets extends AppWidgetProvider {
     public static class Console extends Widgets { }
     public static class Ping extends Widgets { }
@@ -34,7 +34,7 @@ public abstract class Widgets extends AppWidgetProvider {
     private static final int GOOD = 0xFF35C24A;
     private static final int WARN = 0xFFF2B233;
     private static final int BAD = 0xFFF07C7C;
-    private static final int DIM = 0xFF9AA5A2;
+    private static final int DIM = 0xFFB9ADB8;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -115,12 +115,14 @@ public abstract class Widgets extends AppWidgetProvider {
                 new Intent(context, Console.class).setAction(REFRESH), PendingIntent.FLAG_IMMUTABLE));
         long at = 0;
         if (kind != 1) at = console(v, all, kind);
-        if (kind != 0) at = Math.max(at, ping(v, all, kind));
+        if (kind == 1 || kind == 3) at = Math.max(at, ping(v, all, kind));
         if (kind >= 2) {
-            v.setTextViewText(R.id.gamer, WatchService.gamer(context) ? "Terminar Modo Gamer" : "Modo Gamer");
-            v.setOnClickPendingIntent(R.id.gamer, PendingIntent.getActivity(context, 4,
-                    new Intent(context, GamerActivity.class).setAction(GamerActivity.TOGGLE)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE));
+            boolean on = WatchService.playing(Phone.get(context).home) != null;
+            v.setTextViewText(R.id.start, on ? "Ya terminé" : "Voy a jugar");
+            v.setOnClickPendingIntent(R.id.start, WatchService.open(context, on ? "terminar" : "jugar", 22));
+            v.setOnClickPendingIntent(R.id.pause, WatchService.music(context, "toggle"));
+            v.setOnClickPendingIntent(R.id.next, WatchService.music(context, "next"));
+            v.setImageViewBitmap(R.id.picture, picture(context, kind == 2 ? 360 : 300));
         }
         if (kind == 3) house(context, v, all);
         // Cuenta sola desde la última lectura: nunca dice "ahora" con un dato viejo.
@@ -156,7 +158,7 @@ public abstract class Widgets extends AppWidgetProvider {
         String played = "Hoy: " + Home.span(today / 60);
         v.setTextViewText(R.id.name, c.getString("name"));
         v.setTextViewText(R.id.state, on ? "● Encendida" : c.optBoolean("answered") ? "En reposo" : "Apagada");
-        v.setTextColor(R.id.state, on ? kind == 3 ? 0xFFFFFFFF : GOOD : kind == 3 ? 0xFFD3E8E6 : DIM);
+        v.setTextColor(R.id.state, on ? kind >= 2 ? 0xFFA9F0B4 : GOOD : kind >= 2 ? 0xFFE8DCE2 : DIM);
         String game = c.getString("game");
         v.setTextViewText(R.id.game, !on ? played : !game.isEmpty() ? game
                 : c.getString("type").startsWith("ps") ? "Menú principal" : "Jugando");
@@ -209,6 +211,15 @@ public abstract class Widgets extends AppWidgetProvider {
         }
     }
 
+    /** El paisaje de este momento, quieto. */
+    private static Bitmap picture(Context context, int height) throws Exception {
+        Bitmap bitmap = Bitmap.createBitmap(760, height, Bitmap.Config.ARGB_8888);
+        Scene scene = new Scene();
+        scene.set(Phone.get(context).home.scene(Local.now()));
+        scene.draw(new Canvas(bitmap), 760, height, SceneView.now(), 4, height > 330 ? .55f : .68f);
+        return bitmap;
+    }
+
     /** Dibujo de los últimos 24 pings. */
     private static Bitmap line(JSONArray pings) throws Exception {
         int width = 420;
@@ -229,7 +240,7 @@ public abstract class Widgets extends AppWidgetProvider {
             else path.lineTo(x, y);
         }
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(0xFF338CED);
+        paint.setColor(0xFFFFB473);
         Path area = new Path(path);
         area.lineTo(x, height);
         area.lineTo(4, height);

@@ -6,15 +6,17 @@ import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.res.Configuration;
 import android.content.ClipboardManager;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
-import android.nfc.NdefMessage;
-import android.nfc.NdefRecord;
-import android.nfc.NfcAdapter;
-import android.nfc.tech.Ndef;
-import android.nfc.tech.NdefFormatable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
@@ -22,13 +24,16 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.speech.RecognizerIntent;
 import android.util.Base64;
 import android.view.View;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -45,6 +50,8 @@ public class MainActivity extends Activity {
     private static final long LOCK_MS = 60 * 1000;
     private static final int SAVE = 1;
     private static final int OPEN = 2;
+    private static final int LISTEN = 3;
+    private static final int COPY = 4;
 
     private final ExecutorService checks = Executors.newFixedThreadPool(3);
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -54,6 +61,10 @@ public class MainActivity extends Activity {
     private long left; // cuándo se dejó de ver la app
     private int fileRequest;
     private String fileText;
+    private FrameLayout page;
+    private SceneView scene;
+    private boolean board;
+    private JSONObject pending; // a dónde ir cuando se entre
 
     @Override
     protected void onCreate(Bundle state) {
@@ -68,8 +79,16 @@ public class MainActivity extends Activity {
         // Que el contenido no se vea en la lista de apps recientes.
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         web = new WebView(this);
+        page = new FrameLayout(this);
+        scene = new SceneView(this);
+        scene.setVisibility(View.GONE);
+        page.addView(scene);
+        page.addView(web);
+        setContentView(page);
         look(getPreferences(MODE_PRIVATE).getString("theme", "dark"));
-        setContentView(web);
+        paint();
+        take(getIntent());
+        WatchService.unquiet(this);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -88,15 +107,37 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html");
     }
 
+    private void paint() {
+        try {
+            scene.scene.set(Phone.get(this).home.scene(Local.now()));
+        } catch (Exception ignored) {
+            // se queda el paisaje anterior
+        }
+        bars();
+    }
+
+    /** Con el paisaje a la vista, la barra de arriba sigue al cielo. */
+    private void bars() {
+        if (scene.getVisibility() != View.VISIBLE) {
+            look(getPreferences(MODE_PRIVATE).getString("theme", "dark"));
+            return;
+        }
+        getWindow().setStatusBarColor(scene.scene.top(SceneView.now()));
+        getWindow().setNavigationBarColor(0xFF120E17);
+        if (!board) web.setSystemUiVisibility(0);
+    }
+
     /** Color de las barras del teléfono según la apariencia elegida. */
     private void look(String theme) {
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         boolean dark = theme.equals("dark") || theme.equals("auto") && night;
-        int page = dark ? 0xFF121514 : 0xFFF4F5F4;
+        int page = dark ? 0xFF120E17 : 0xFFF7F1EA;
         getWindow().setStatusBarColor(page);
         getWindow().setNavigationBarColor(page);
-        web.setBackgroundColor(page);
+        // Transparente: detrás está el paisaje, o este mismo color.
+        web.setBackgroundColor(0);
+        this.page.setBackgroundColor(page);
         web.setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
@@ -104,7 +145,7 @@ public class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
-        look(getPreferences(MODE_PRIVATE).getString("theme", "dark"));
+        bars();
     }
 
     private byte[] asset(String name) throws IOException {
@@ -160,7 +201,7 @@ public class MainActivity extends Activity {
             api.lock();
             web.evaluateJavascript("window.onLock&&onLock()", null);
         } else if (left > 0) {
-            web.evaluateJavascript("window.onRouter&&onRouter()", null);
+            js("window.onRouter&&onRouter()");
         }
     }
 
@@ -168,6 +209,12 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
         final int id = fileRequest;
+        if (code == LISTEN) {
+            java.util.ArrayList<String> heard = data == null ? null
+                    : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            answer(id, heard == null || heard.isEmpty() ? error("cancel", "") : result(heard.get(0)));
+            return;
+        }
         final String text = fileText;
         fileText = null;
         if (result != RESULT_OK || data == null || data.getData() == null) {
@@ -177,7 +224,13 @@ public class MainActivity extends Activity {
         final Uri uri = data.getData();
         worker.execute(() -> {
             try {
-                if (code == SAVE) {
+                if (code == COPY) {
+                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    Copies.set(this, uri.toString(), text);
+                    AlertsJob.schedule(this);
+                    answer(id, result(JSONObject.NULL));
+                } else if (code == SAVE) {
                     if (text == null) throw new IOException("Se perdió la copia");
                     try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
                         out.write(text.getBytes("UTF-8"));
@@ -223,13 +276,18 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         web.onPause();
-        stopTag();
+        getSystemService(SensorManager.class).unregisterListener(shaking);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         web.onResume();
+        paint();
+        SensorManager sensors = getSystemService(SensorManager.class);
+        Sensor sensor = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (sensor != null && pref("gestures")) sensors.registerListener(shaking, sensor, SensorManager.SENSOR_DELAY_UI);
+        WatchService.resume(this);
         web.evaluateJavascript("window.onNotify&&onNotify(" + canNotify() + ")", null);
     }
 
@@ -238,51 +296,107 @@ public class MainActivity extends Activity {
         worker.shutdownNow();
         checks.shutdownNow();
         lan.shutdownNow();
+        if (router != null) router.close();
         web.destroy();
         super.onDestroy();
     }
 
-    private NfcAdapter reader;
+    // ---------- Router por detrás ----------
 
-    private void stopTag() {
-        if (reader != null) reader.disableReaderMode(this);
-        reader = null;
+    private RouterPage router;
+    private String report = "";
+
+    /** Lee el router sin mostrar su página. El resultado llega a onRouterEnd. */
+    private void readRouter() {
+        if (router != null) return;
+        router = new RouterPage(this, true, "", new RouterPage.Listener() {
+            @Override
+            public void note(String text) {
+                js("window.onRouterNote&&onRouterNote(" + JSONObject.quote(text) + ")");
+            }
+
+            @Override
+            public void end(String how) {
+                RouterPage done = router;
+                if (done == null) return;
+                if (how.equals("stuck") || how.equals("login")) {
+                    done.report(text -> {
+                        report = String.valueOf(text);
+                        closeRouter(how);
+                    });
+                } else {
+                    closeRouter(how);
+                }
+            }
+        });
+        page.addView(router.web, 0, new FrameLayout.LayoutParams(-1, -1));
+        router.start();
     }
 
-    /** Graba la etiqueta que se acerque para que encienda el Modo Gamer. */
-    private void writeTag(int id) {
-        NfcAdapter adapter = NfcAdapter.getDefaultAdapter(this);
-        if (adapter == null || !adapter.isEnabled()) {
-            answer(id, error("nfc", adapter == null ? "Este teléfono no tiene NFC" : "Enciende el NFC en los ajustes"));
-            return;
-        }
-        NdefMessage message = new NdefMessage(NdefRecord.createUri("vigia://gamer"),
-                NdefRecord.createApplicationRecord(getPackageName()));
-        reader = adapter;
-        adapter.enableReaderMode(this, tag -> {
-            String text;
-            try {
-                Ndef ndef = Ndef.get(tag);
-                if (ndef != null) {
-                    ndef.connect();
-                    if (!ndef.isWritable()) throw new IOException("protegida");
-                    ndef.writeNdefMessage(message);
-                    ndef.close();
-                } else {
-                    NdefFormatable blank = NdefFormatable.get(tag);
-                    if (blank == null) throw new IOException("no compatible");
-                    blank.connect();
-                    blank.format(message);
-                    blank.close();
-                }
-                text = result(JSONObject.NULL);
-            } catch (Exception e) {
-                text = error("nfc", "No pude grabarla. Prueba otra vez, o con otra etiqueta que no esté protegida.");
+    private void closeRouter(String how) {
+        if (router == null) return;
+        page.removeView(router.web);
+        router.close();
+        router = null;
+        Widgets.update(this);
+        js("window.onRouterEnd&&onRouterEnd(" + JSONObject.quote(how) + ")");
+    }
+
+    private void js(String code) {
+        if (!isDestroyed()) web.evaluateJavascript(code, null);
+    }
+
+    // ---------- Gesto de agitar ----------
+
+    private long[] shakes = new long[3];
+    private final SensorEventListener shaking = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent e) {
+            double force = Math.sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]);
+            long now = SystemClock.elapsedRealtime();
+            if (force < 23 || now - shakes[2] < 120) return;
+            shakes = new long[]{shakes[1], shakes[2], now};
+            if (now - shakes[0] < 1100) {
+                shakes = new long[3];
+                js("window.onShake&&onShake()");
             }
-            answer(id, text);
-            runOnUiThread(this::stopTag);
-        }, NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_NFC_F
-                | NfcAdapter.FLAG_READER_NFC_V, null);
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensor, int accuracy) { }
+    };
+
+    private boolean pref(String key) {
+        try {
+            return Phone.get(this).home.pref().optBoolean(key);
+        } catch (JSONException e) {
+            return false;
+        }
+    }
+
+    /** Lo que se pidió desde fuera (un widget, un aviso o «Compartir»), hasta que se entre a la app. */
+    private void take(Intent intent) {
+        if (intent == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        String action = String.valueOf(intent.getAction());
+        try {
+            if (action.startsWith("go.")) {
+                pending = new JSONObject().put("go", action.substring(3));
+            } else if (action.equals(Intent.ACTION_SEND) && intent.getStringExtra(Intent.EXTRA_TEXT) != null) {
+                String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+                String title = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+                pending = new JSONObject().put("go", "guardar").put("text", text.substring(0, Math.min(2000, text.length())))
+                        .put("title", title == null ? "" : title.substring(0, Math.min(120, title.length())));
+            }
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        take(intent);
+        js("window.onPending&&onPending()");
     }
 
     private final class Bridge {
@@ -295,11 +409,18 @@ public class MainActivity extends Activity {
                         || op.equals("home:scan")) && text.contains("\"ok\":true")) {
                     AlertsJob.schedule(MainActivity.this);
                 }
-                if (home) Widgets.update(MainActivity.this);
+                if (home) {
+                    Widgets.update(MainActivity.this);
+                    if (op.equals("home:set")) Alarm.plan(MainActivity.this);
+                    if (op.equals("home:addConsole")) WatchService.resume(MainActivity.this);
+                    paint();
+                }
                 if (op.equals("wipe")) {
                     AlertsJob.cancel(MainActivity.this);
                     Widgets.clear(MainActivity.this);
-                    RouterActivity.forget(MainActivity.this);
+                    RouterPage.forget(MainActivity.this);
+                    Copies.forget(MainActivity.this);
+                    Alarm.plan(MainActivity.this);
                 }
                 answer(id, text);
             });
@@ -317,19 +438,175 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String modes() throws JSONException {
             MainActivity a = MainActivity.this;
-            NfcAdapter nfc = NfcAdapter.getDefaultAdapter(a);
-            return new JSONObject().put("gamer", WatchService.gamer(a)).put("instant", WatchService.instant(a))
-                    .put("quiet", getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted())
+            return new JSONObject().put("follow", WatchService.follow(a)).put("instant", WatchService.instant(a))
                     .put("battery", getSystemService(PowerManager.class)
                             .isIgnoringBatteryOptimizations(getPackageName()))
-                    .put("wifi", Phone.get(a).wifi()).put("nfc", nfc != null)
-                    .put("router", RouterActivity.hasPassword(a)).toString();
+                    .put("wifi", Phone.get(a).wifi()).put("music", Music.allowed(a))
+                    .put("overlay", Settings.canDrawOverlays(a)).put("tv", Phone.get(a).local.hasTv())
+                    .put("router", RouterPage.hasPassword(a)).put("refused", RouterPage.refused(a))
+                    .put("copy", Copies.last(a)).put("sdk", Build.VERSION.SDK_INT)
+                    .put("reading", router != null).toString();
         }
 
-        /** Abre la página del router para leerla. */
+        /** Lo que se pidió desde fuera, una sola vez. */
         @JavascriptInterface
-        public void router() {
-            runOnUiThread(() -> startActivity(new Intent(MainActivity.this, RouterActivity.class)));
+        public String pending() {
+            JSONObject now = pending;
+            pending = null;
+            return now == null ? "null" : now.toString();
+        }
+
+        /** on: se ve el paisaje detrás de la página. where: a qué altura va la tierra. */
+        @JavascriptInterface
+        public void scene(final boolean on, final double where) {
+            runOnUiThread(() -> {
+                scene.horizon((float) where);
+                scene.setVisibility(on ? View.VISIBLE : View.GONE);
+                bars();
+            });
+        }
+
+        /** Tablero: acostado, sin barras y con la pantalla encendida. */
+        @JavascriptInterface
+        public void board(final boolean on) {
+            runOnUiThread(() -> {
+                board = on;
+                setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                if (on) {
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                } else {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    bars();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String music() throws JSONException {
+            return Music.state(MainActivity.this).toString();
+        }
+
+        @JavascriptInterface
+        public void musicDo(final String what) {
+            runOnUiThread(() -> Music.order(MainActivity.this, what));
+        }
+
+        @JavascriptInterface
+        public void speak(final String text) {
+            Voice.say(MainActivity.this, text);
+        }
+
+        /** Escucha una frase con el reconocedor del teléfono. */
+        @JavascriptInterface
+        public void listen(final int id) {
+            runOnUiThread(() -> {
+                fileRequest = id;
+                try {
+                    startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-CO")
+                            .putExtra(RecognizerIntent.EXTRA_PROMPT, "¿Qué necesitas?"), LISTEN);
+                } catch (ActivityNotFoundException e) {
+                    answer(id, error("voice", "Este teléfono no tiene reconocimiento de voz. Actualiza la app de Google."));
+                }
+            });
+        }
+
+        /** Abre otra app. Solo estos destinos, nunca una dirección cualquiera. */
+        @JavascriptInterface
+        public boolean go(final String where, final String what) {
+            Intent intent;
+            String q = Uri.encode(what);
+            switch (where) {
+                case "youtube": intent = view("https://www.youtube.com/results?search_query=" + q); break;
+                case "store": intent = view("https://store.playstation.com/es-"
+                        + (country().isEmpty() ? "co" : country()) + "/search/" + q); break;
+                case "playlist":
+                    if (!what.matches("https://open\\.spotify\\.com/[\\w/?=&%-]+")) return false;
+                    intent = view(what).setPackage(Music.SPOTIFY);
+                    break;
+                case "link":
+                    if (!what.startsWith("https://")) return false;
+                    intent = view(what);
+                    break;
+                case "remoteplay":
+                    intent = getPackageManager().getLaunchIntentForPackage("com.playstation.remoteplay");
+                    if (intent == null) intent = view("market://details?id=com.playstation.remoteplay");
+                    break;
+                case "wallpaper":
+                    intent = new Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
+                            android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                            new ComponentName(MainActivity.this, Wall.class));
+                    break;
+                default: return false;
+            }
+            try {
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
+            } catch (ActivityNotFoundException e) {
+                return false;
+            }
+        }
+
+        /** País del teléfono, para abrir su tienda y no otra. */
+        private String country() {
+            return java.util.Locale.getDefault().getCountry().toLowerCase(java.util.Locale.ROOT);
+        }
+
+        private Intent view(String url) {
+            return new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        }
+
+        /** Fuerza de la señal del wifi aquí mismo, en dBm. */
+        @JavascriptInterface
+        public int signal() {
+            return getApplicationContext().getSystemService(android.net.wifi.WifiManager.class)
+                    .getConnectionInfo().getRssi();
+        }
+
+        /** Copia diaria: comprueba la contraseña y deja escoger el archivo. */
+        @JavascriptInterface
+        public void dailyCopy(final int id, final String password) {
+            worker.execute(() -> {
+                if (password.isEmpty()) {
+                    Copies.forget(MainActivity.this);
+                    answer(id, result(JSONObject.NULL));
+                    return;
+                }
+                String text = api.call("backup", "{\"password\":" + JSONObject.quote(password) + "}");
+                if (!text.contains("\"ok\":true")) {
+                    answer(id, text);
+                    return;
+                }
+                runOnUiThread(() -> {
+                    fileRequest = id;
+                    fileText = password;
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream")
+                            .putExtra(Intent.EXTRA_TITLE, "vigia-diaria.vigia"), COPY);
+                });
+            });
+        }
+
+        @JavascriptInterface
+        public void routerRead() {
+            runOnUiThread(MainActivity.this::readRouter);
+        }
+
+        /** Texto para pedir ayuda si no se pudo leer. */
+        @JavascriptInterface
+        public String routerReport() {
+            return report;
+        }
+
+        /** La página del router a la vista. goal: guest, reboot o vacío. */
+        @JavascriptInterface
+        public void router(final String goal) {
+            runOnUiThread(() -> startActivity(new Intent(MainActivity.this, RouterActivity.class)
+                    .putExtra(RouterActivity.GOAL, goal)));
         }
 
         /** Guarda la contraseña del router cifrada; vacía la borra. */
@@ -337,8 +614,8 @@ public class MainActivity extends Activity {
         public void routerPassword(final int id, final String password) {
             worker.execute(() -> {
                 try {
-                    if (password.isEmpty()) RouterActivity.forget(MainActivity.this);
-                    else RouterActivity.savePassword(MainActivity.this, password);
+                    if (password.isEmpty()) RouterPage.forget(MainActivity.this);
+                    else RouterPage.savePassword(MainActivity.this, password);
                     answer(id, result(JSONObject.NULL));
                 } catch (Exception e) {
                     answer(id, error("bug", "No pude guardar la contraseña"));
@@ -353,20 +630,13 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void allow(final String what) {
-            runOnUiThread(() -> startActivity(what.equals("quiet")
-                    ? new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-                    : new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                            Uri.parse("package:" + getPackageName()))));
-        }
-
-        @JavascriptInterface
-        public void tag(final int id) {
-            runOnUiThread(() -> writeTag(id));
-        }
-
-        @JavascriptInterface
-        public void noTag() {
-            runOnUiThread(MainActivity.this::stopTag);
+            runOnUiThread(() -> {
+                Uri me = Uri.parse("package:" + getPackageName());
+                startActivity(what.equals("music") ? new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                        : what.equals("app") ? new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me)
+                        : what.equals("overlay") ? new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, me)
+                        : new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me));
+            });
         }
 
         /** Guarda el resumen como imagen en la galería y abre el menú de compartir. */
@@ -376,7 +646,7 @@ public class MainActivity extends Activity {
                 try {
                     if (Build.VERSION.SDK_INT < 29) throw new IOException("Android antiguo");
                     ContentValues values = new ContentValues();
-                    values.put(MediaStore.Images.Media.DISPLAY_NAME, "vigia-semana.png");
+                    values.put(MediaStore.Images.Media.DISPLAY_NAME, "vigia.png");
                     values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
                     values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Vigia");
                     Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
