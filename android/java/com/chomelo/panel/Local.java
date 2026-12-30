@@ -220,6 +220,14 @@ final class Local {
             case "on": tv.power(true); break;
             case "off": tv.power(false); break;
             case "write": tv.write(arg); break;
+            case "source": {
+                // Cada fabricante le pone otro nombre a sus entradas HDMI; solo se aceptan entradas.
+                if (!arg.matches("content://android\\.media\\.tv/passthrough/[A-Za-z0-9.%_]{5,120}")) {
+                    throw new Ssh.Failure("bug", "Entrada no válida");
+                }
+                tv.app(arg);
+                break;
+            }
             case "app": {
                 if (!arg.startsWith("https://")) throw new Ssh.Failure("bug", "Enlace no válido");
                 tv.app(arg);

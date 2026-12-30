@@ -157,7 +157,7 @@ public abstract class Widgets extends AppWidgetProvider {
         }
         String played = "Hoy: " + Home.span(today / 60);
         v.setTextViewText(R.id.name, c.getString("name"));
-        v.setTextViewText(R.id.state, on ? "● Encendida" : c.optBoolean("answered") ? "En reposo" : "Apagada");
+        v.setTextViewText(R.id.state, on ? "● Encendida" : c.optBoolean("answered") ? "En reposo" : "No responde");
         v.setTextColor(R.id.state, on ? kind >= 2 ? 0xFFA9F0B4 : GOOD : kind >= 2 ? 0xFFE8DCE2 : DIM);
         String game = c.getString("game");
         v.setTextViewText(R.id.game, !on ? played : !game.isEmpty() ? game

@@ -58,21 +58,28 @@ DO.playlist=()=>run(async()=>{if(await putList())say('Va tu playlist')});DO.nopl
 const tv=(d,arg='')=>api('home:tv',{do:d,arg});
 const APPS={youtube:'https://www.youtube.com',netflix:'https://www.netflix.com/title'};
 const hdmi=()=>P().hdmi||'';
+/** Formas conocidas de abrir un HDMI. Muchos televisores ignoran la tecla y cada marca usa otra dirección. */
+const via=(s,n)=>`content://android.media.tv/passthrough/${s}%2FHW${n}`,MTK='com.mediatek.tvinput%2F.hdmi.HDMIInputService',TCL='com.tcl.tvinput%2F.TvPassThroughService';
+const WAYS=[...[5,6,7,8].map(n=>via(MTK,n)),...[1,2,3,4].map(n=>'hdmi'+n),...[4,3,2].map(n=>via(MTK,n)),...[15,16,17,18].map(n=>via(TCL,n)),...[1,2,3].map(n=>via(`com.droidlogic.tvinput%2F.services.Hdmi${n}InputService`,n+4))];
+const toSource=w=>w.startsWith('content:')?tv('source',w):tv(w);let tryWay=-1;
 const key=(k,t,i,c='')=>`<button class="${c}" data-do="tv" data-arg="${k}"${i?` aria-label="${t}"`:''}>${i?svg(i):t}</button>`;
-const remote=()=>`<div class="keys">${key('power','Encender o apagar','power','off')}${key('home','Inicio','inicio')}${key('back','Atrás','undo')}${key('mute','Silencio')}${key('quieter','Vol −')}${key('louder','Vol +')}${hdmi()?btn('tvps','PS4',''):key('input','Entrada')}${btn('tvapp','Netflix','','netflix')}</div>`;
+const remote=()=>`<div class="keys">${key('power','Encender o apagar','power','off')}${key('home','Inicio','inicio')}${key('back','Atrás','undo')}${key('mute','Silencio')}${key('quieter','Vol −')}${key('louder','Vol +')}${btn('tvps','PS4','')}${btn('tvapp','Netflix','','netflix')}</div>`;
 DO.tv=k=>tv(k).catch(e=>say(e.message));DO.tvapp=k=>tv('app',APPS[k]).then(()=>say(`Abriendo ${cap(k)} en el TV`)).catch(e=>say(e.message));
-DO.tvps=()=>hdmi()?tv(hdmi()).catch(e=>say(e.message)):goto('tv');
+DO.tvps=()=>hdmi()?toSource(hdmi()).catch(e=>say(e.message)):goto('fuente');
 let sets=null,pairing=false;
+PAGES.fuente={tab:'cuarto',title:'Entrada de la PS4',draw(){const n=tryWay+1,end=tryWay>=WAYS.length;return `<h1>¿Se ve la PS4?</h1>${tryWay<0?`<p class="dim">Enciende el TV y la PS4. Vigía prueba una entrada cada vez que toques; mira el televisor.</p>${btn('way','Empezar','main wide')}`:end?`<p>Probé todas las formas que conozco y ninguna abrió la PS4 en tu televisor.</p><p class="dim">Todavía puedes tocar «Entrada» y moverte con las flechas.</p><div class="acts">${key('input','Entrada')}${key('up','Arriba','up')}${key('down','Abajo','down')}${key('ok','OK')}</div>${btn('wayagain','Probar otra vez','wide mt')}`:`<p class="dim">Prueba ${n} de ${WAYS.length}. Algunas no hacen nada: es normal.</p>${btn('wayyes','Sí, esa es','main wide')}${btn('way','No, probar la siguiente','wide mt')}`}`}};
+DO.way=()=>run(async()=>{if(tryWay<0)await tv('on');tryWay++;if(tryWay<WAYS.length)await toSource(WAYS[tryWay])});DO.wayagain=()=>{tryWay=-1;drawPage(true)};
+DO.wayyes=()=>run(async()=>{await pref('hdmi',WAYS[tryWay]);tryWay=-1;say('Listo. El botón PS4 ya abre esa entrada')}).then(()=>{if(view==='fuente')history.back()});
 PAGES.tv={tab:'cuarto',title:'Televisor',draw(){const on=modes().tv;if(!on)return `<h1>Enlaza tu televisor</h1>${pairing?`<p>En el TV salió un código. Escríbelo aquí:</p><form class="f" data-form="tvcode">${field('code','Código de 6 letras y números','maxlength="6" autocapitalize="characters" spellcheck="false" class="code"')}<button class="main">Enlazar</button></form>${btn('tvagain','Empezar otra vez','link')}`:`<p class="dim">Enciende el TV, en el mismo wifi o router. Solo se hace una vez.</p>${btn('tvfind',busy?'Buscando...':'Buscar mi televisor','main wide')}${sets?sets.length?ul(sets.map(s=>tap('tv',esc(s.name||'Televisor'),esc(s.ip),'tvpair',s.ip,em('Enlazar','on')))):'<div class="card"><b>No encontré uno que pueda manejar</b><p class="dim nomargin">Este control sirve para televisores con Google TV o Android TV. Si el tuyo usa otro sistema, Vigía no puede moverlo y lo demás sigue funcionando igual. Revisa que esté encendido y conectado a internet.</p></div>':''}`}`;
  return `<h1>Televisor</h1>${remote()}<div class="pad">${key('up','Arriba','up','a')}${key('left','Izquierda','left','b')}${key('ok','OK','','c main')}${key('right','Derecha','right','d')}${key('down','Abajo','down','e')}</div>
  <h2 class="sec">Escribir en el TV</h2><form class="f" data-form="tvwrite">${field('text','Toca antes una casilla de texto en el TV')}<div class="acts"><button class="main">Escribir</button>${key('erase','Borrar una letra')}</div></form>
  <h2 class="sec">Abrir</h2><div class="acts">${btn('tvapp','YouTube','','youtube')}${btn('tvapp','Netflix','','netflix')}</div>
- <h2 class="sec">¿Dónde está la PS4?</h2><p class="dim">Prueba hasta que se vea la consola: la última que toques queda guardada.</p><div class="keys">${[1,2,3,4].map(n=>`<button data-do="hdmi" data-arg="hdmi${n}" aria-pressed="${hdmi()==='hdmi'+n}">HDMI ${n}</button>`).join('')}</div>${btn('tvforget','Olvidar este televisor','bad wide mt')}`}};
+ <h2 class="sec">¿Dónde está la PS4?</h2><p class="dim">${hdmi()?'El botón PS4 ya tiene una entrada guardada. Si no abre la consola, búscala otra vez.':'Vigía prueba las entradas de tu televisor y tú le dices cuál es.'}</p><div class="acts"><button data-go="fuente">${hdmi()?'Buscar otra vez':'Buscar la PS4'}</button>${key('input','Entrada')}</div>${btn('tvforget','Olvidar este televisor','bad wide mt')}`}};
 DO.tvfind=()=>{if(busy)return;sets=null;const p=run(async()=>{sets=await api('home:tvs')});drawPage(true);lock(true);return p};
 DO.tvpair=ip=>run(async()=>{await api('home:tvpair',{ip});pairing=true});DO.tvagain=()=>{pairing=false;sets=null;drawPage(true)};
 FORMS.tvcode=async f=>{await api('home:tvcode',{code:need(f.code,'Escribe el código').toUpperCase()});pairing=false;done('Televisor enlazado')};
 FORMS.tvwrite=async f=>{await tv('write',need(f.text,'Escribe algo'));document.querySelector('[data-form=tvwrite]').reset();done()};
-DO.hdmi=k=>run(async()=>{await tv(k);await pref('hdmi',k)});DO.tvforget=(a,el)=>{if(again(el,'tvforget','Olvidar este televisor'))run(async()=>{await api('home:tvforget');sets=null})};
+DO.tvforget=(a,el)=>{if(again(el,'tvforget','Olvidar este televisor'))run(async()=>{await api('home:tvforget');sets=null})};
 
 // ---------- El farero ----------
 const bills=()=>list('bills').map((b,i)=>{const n=new Date(),last=(y,m)=>new Date(y,m+1,0).getDate();let d=new Date(n.getFullYear(),n.getMonth(),Math.min(b.day,last(n.getFullYear(),n.getMonth())),12);if(isoDay(d)<today()||b.paid===isoDay(d).slice(0,7))d=new Date(n.getFullYear(),n.getMonth()+1,Math.min(b.day,last(n.getFullYear(),n.getMonth()+1)),12);return {...b,i,date:isoDay(d),left:daysTo(isoDay(d))}}).sort((a,b)=>a.left-b.left);
@@ -131,7 +138,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let waking=0;
 DO.play=()=>{goto('jugar');return begin()};
 const begin=()=>run(async()=>{const m=modes(),work=[],g=current();waking=0;
- if(m.tv)work.push(['Televisor',async()=>{await tv('on');if(hdmi()){await wait(2500);await tv(hdmi())}return [hdmi()?'Encendido y en la PS4':'Encendido']}]);
+ if(m.tv)work.push(['Televisor',async()=>{await tv('on');if(hdmi()){await wait(2500);await toSource(hdmi())}return [hdmi()?'Encendido y en la PS4':'Encendido']}]);
  if(P().playMusic)work.push(['Música',async()=>{readMusic();if(P().playlist&&song.linked&&!song.playing){try{await spot0('start',P().playlist);return ['Va tu playlist']}catch{}}N.musicDo('play');await wait(1500);readMusic();return song.playing?[named()?esc(song.title):'Ya está sonando']:['Le pedí a Spotify que siga']}]);
  work.push(['Internet',async()=>{const {ms}=await hm('ping');return [ms<0?'Sin internet':`Responde en ${ms} ms, ${rate(ms)[0].toLowerCase()}`,rate(ms)[1]]}]);
  if(H.consoles.length)work.push(['Consola',async()=>{await hm('look');const c=nowOn();if(c)return [`${esc(c.name)} encendida`];waking=Date.now()+3e5;return ['Falta prenderla','warn']}]);
@@ -308,7 +315,7 @@ async function obey([k,arg]){const g=current();switch(k){
  case 'play':DO.play();return 'Dale, preparo todo';case 'finish':goto('terminar');return 'Buena partida. ¿Dónde quedaste?';case 'sleep':DO.sleep();return 'Que descanses';
  case 'alarm':await setAlarm(arg,P().alarm?.days||[],P().alarm?.music??true);return `Listo, te despierto a las ${twelve(arg)}`;
  case 'youtube':N.go('youtube',arg);return 'Buscando en YouTube';case 'tvyoutube':await guide(arg,true);return 'Mira el televisor';case 'tvapp':await tv('app',APPS[arg]);return `Abriendo ${arg} en el televisor`;
- case 'wake':DO.wake();return 'Abro Remote Play para prenderla';case 'tvps':if(!hdmi())return 'Primero dime en qué HDMI está, en Televisor';await tv(hdmi());return 'Listo';case 'tv':await tv(arg);return {on:'Televisor encendido',off:'Televisor apagado'}[arg]||'Listo';
+ case 'wake':DO.wake();return 'Abro Remote Play para prenderla';case 'tvps':if(!hdmi())return 'Primero dime en qué HDMI está, en Televisor';await toSource(hdmi());return 'Listo';case 'tv':await tv(arg);return {on:'Televisor encendido',off:'Televisor apagado'}[arg]||'Listo';
  case 'music':N.musicDo(arg);return {pause:'En pausa',play:'Va la música'}[arg]||'Listo';
  case 'song':readMusic();return named()&&song.playing?`Suena ${song.title}${song.artist?`, de ${song.artist}`:''}`:song.linked?'No veo ninguna canción sonando':'Conecta Spotify en Música y te digo';
  case 'list':{readMusic();if(!song.linked)return 'Conecta Spotify en Música primero';lists=lists||await spot0('lists');const w=plain(arg),l=lists.find(x=>plain(x.name)===w)||lists.find(x=>plain(x.name).includes(w));if(!l)return `No encontré la playlist ${arg}`;await spot0('start',l.uri);return `Va ${l.name}`}

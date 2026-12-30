@@ -21,7 +21,7 @@ const byGame=(from,id=0)=>{const g={};for(const s of H.sessions){if(id&&s.c!==id
 const isOn=c=>c.on&&nowS()-c.seen<2400;
 /** Solo las PlayStation dicen el juego. */
 const gameOf=c=>c.game||(c.type[0]==='p'?'Menú principal':'Encendida');
-const stateOf=c=>isOn(c)?['Encendida','on']:!c.seen?['Sin revisar','dim']:c.answered?['En reposo','dim']:['Apagada','dim'];
+const stateOf=c=>isOn(c)?['Encendida','on']:!c.seen?['Sin revisar','dim']:c.answered?['En reposo','dim']:['No responde','dim'];
 /** Rato seguido de juego en la partida de ahora. */
 const streak=c=>{let start=0;for(const s of [...H.sessions].reverse()){if(s.c!==c.id)continue;if(start?s.e<start:nowS()-s.e>2400)break;start=s.s}return start?(nowS()-start)/60:0};
 /** Rato en el juego de ahora, sin contar el menú ni otros juegos. */
@@ -109,7 +109,7 @@ PAGES.router={tab:'cuarto',title:'Mi router',draw(){const r=H.router,m=modes(),s
  ${m.router&&!m.refused&&!reading&&window.Native.routerLive?`<h2 class="out">Consumo en vivo</h2><div id="live">${liveBox()}</div>`:''}
  ${slow?insight({title:`El cable de ${slow[0].name} va a ${slow[1].mbps} Mbps`,why:`Está en ${slow[1].name} y la consola está encendida: debería ir a 1000.`,todo:'Vuelve a conectar el cable en los dos lados o prueba otro puerto. Si sigue igual, cambia el cable por uno Cat 5e o Cat 6.'}):''}
  ${f?`<h2 class="out">Señal de la fibra</h2><div class="split"><div class="big">${num(f[1],1)} <small>dBm</small></div><b class="${f[1]<-27||f[1]>-8?'no':'on'}">${f[1]<-27?'Débil':f[1]>-8?'Demasiado fuerte':'Buena'}</b></div><p class="dim">Lo normal está entre -8 y -27. Te aviso si baja de golpe.</p>`:''}
- ${r?`<h2 class="out">Cortes del router</h2>${ul([...r.cuts].reverse().slice(0,10).map(([t,k])=>row('ask',CUT[k][0],`${CUT[k][1]} Volvió el ${when(t)}`)))||`<p class="dim">Ninguno desde ${when(r.from)}.</p>`}
+ ${r?`<h2 class="out">Cortes del router</h2>${ul([...r.cuts].reverse().slice(0,10).map(([t,k])=>row('ask',CUT[k][0],`${CUT[k][1]} Volvió el ${when(t)}`)))||`<p class="dim">Ninguno desde ${when(r.from).replace(/\.$/,'')}.</p>`}
  <h2 class="out">Estado</h2><dl>${rows([...r.ports.map(p=>[p.name,p.up?`${p.mbps||'--'} Mbps`:'Sin cable']),...(r.cpu>=0?[['Procesador',r.cpu+' %']]:[]),...(r.memory>=0?[['Memoria',r.memory+' %']]:[]),['Router encendido',mins(r.up/60)]])}</dl>`:''}
  <h2 class="out">Hacer algo</h2>${ul([row('qr','Wifi para visitas','Un código para que entren sin dictar la clave','','visitas'),row('bolt','Arregla mi internet','Busca la causa y reinicia si hace falta','','lento')])}
  ${m.router?btn('routerforget','Olvidar la contraseña','wide mt'):''}<p class="dim mt">Hecho para el MitraStar GPT-2841GX2X2. No guarda tu IP pública ni las claves del wifi.</p>`}};

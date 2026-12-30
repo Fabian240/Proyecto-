@@ -50,6 +50,9 @@ Para **Spotify** se crea una app en su panel de desarrolladores con la direcció
 El **consumo en vivo** de cada puerto LAN sale de los bytes que cuenta el router. Depende de que su
 página los muestre: si no aparece una tabla con esos datos, Vigía lo dice y no inventa un número.
 
+**En preparación (1.5):** rediseño completo. El cuarto dibujado es la pantalla principal y cada
+objeto muestra su estado real, con la hora de la lectura; lo que no se sabe, se dice.
+
 Con un servidor:
 
 - **Consumo y velocidad** de cada usuario, por día y en vivo. Mide el tráfico entre el
