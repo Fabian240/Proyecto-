@@ -42,7 +42,7 @@ function order(text,now=new Date()){const p=plain(text).replace(/[.,;]+$/,'').re
  if(/\b(me voy a dormir|a dormir|buenas noches)\b/.test(p))return ['sleep'];
  if(m=/\b(?:despiertame|alarma|despertador)\b.*?(a|para) las? /.exec(p)){const [h,min]=timeIn(p,false);if(h!==null)return ['alarm',`${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}`]}
  if(m=/^busca(?:me)? (.+?) en (?:el |la )?(youtube|tele|television|televisor|tv)$/.exec(p))return [m[2]==='youtube'?'youtube':'tvyoutube',m[1]];
- if(m=/^(?:abre|pon|abrir) (youtube|netflix|spotify)\b/.exec(p))return m[1]==='spotify'?['music','play']:['tvapp',m[1]];
+ if(m=/^(?:abre|pon|abrir) (youtube|netflix|spotify|disney|prime|max)\b/.exec(p))return m[1]==='spotify'?['music','play']:['tvapp',m[1]];
  if(/^(?:prende|enciende|prender|encender)\b/.test(p)&&/\b(play|ps4|consola|playstation)\b/.test(p))return ['wake'];
  if(/^(?:pon|cambia)\b.*\b(play|ps4|consola|playstation)\b/.test(p))return ['tvps'];
  if(tv&&/^(?:prende|enciende|prender|encender)\b/.test(p))return ['tv','on'];
@@ -56,8 +56,10 @@ function order(text,now=new Date()){const p=plain(text).replace(/[.,;]+$/,'').re
  if(/\bque (?:cancion|musica)? ?(?:es (?:esta|esa)|esta sonando|suena)\b|\bcomo se llama (?:esta|esa|la) cancion\b/.test(p))return ['song'];
  if(m=/^(?:pon|reproduce)(?:me)? (?:la |mi )?(?:playlist|lista)(?: de)? (.+)$/.exec(p))return ['list',m[1]];
  if(/^(?:pon|sigue|continua|reproduce)\b.*\b(musica|cancion)\b|^sigue$/.test(p))return ['music','play'];
+ if(m=/^(?:pon|reproduce|toca)(?:me)? (?:a |algo de |musica de )(.+)$/.exec(p))return ['artist',m[1]];
  if(/\b(?:donde (?:quede|iba|voy)|en que (?:iba|quede))\b/.test(p))return ['spot'];
  if(/\bque (?:tengo|hay)\b.*\b(hoy|pendiente|pendientes)\b|mis pendientes/.test(p))return ['today'];
+ if(/^(?:y )?(?:cuant[oa]s?|cuando|que|cual|a que hora)\b/.test(p)&&(/\b(?:ayer|anoche|hoy|semana|mes)\b/.test(p)&&/\b(?:jug\w+|son[oó]|escuch\w+|vi|gast\w+|prendi|encendi|cayo|fallo)\b/.test(p)||/\b(?:son[oó]|escuche|gaste|prendi|encendi|se cayo|fallo)\b/.test(p)||/\bcuanto (?:llevo|jugue|he jugado) (?:a|en|de)\b/.test(p)))return ['ask',text];
  if(/\bcuanto (?:he jugado|llevo|jugue)\b/.test(p))return ['time'];
  if(/\b(?:como (?:esta|va|anda)|revisa|mide)\b.*\b(internet|wifi|ping)\b/.test(p))return ['net'];
  if(/\bquien(?:es)?\b.*\b(wifi|conectad)/.test(p))return ['who'];

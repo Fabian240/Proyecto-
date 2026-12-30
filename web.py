@@ -21,8 +21,8 @@ PORT = 8010
 SESSION_SECONDS = 12 * 3600
 MAX_BODY = 65536
 FILES = {"": ("index.html", "text/html"), "style.css": ("style.css", "text/css"),
-         **{f: (f, "text/javascript") for f in ("app.js", "home.js", "live.js", "qr.js", "web.js", "words.js")},
-         **{f"fonts/{f}.woff2": (f"fonts/{f}.woff2", "font/woff2") for f in ("bricolage", "figtree")}}
+         **{f: (f, "text/javascript") for f in ("app.js", "home.js", "live.js", "vivo.js", "qr.js", "web.js", "words.js")},
+         **{f"fonts/{f}.woff2": (f"fonts/{f}.woff2", "font/woff2") for f in ("figtree",)}}
 # Lo delicado (llaves, nube, reinicio, copias, direcciones) solo se maneja desde la app.
 COMMANDS = {"status", "create", "renew", "suspend", "activate", "reset", "delete", "usage",
             "events", "limits", "panic", "calm"}

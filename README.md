@@ -33,8 +33,8 @@ Sin servidor (todo se guarda en el teléfono):
   No guarda la IP pública ni otras claves.
 - **Memoria:** rutina, avisos de lo raro, resumen semanal y logros. Son reglas, no inteligencia
   artificial, y se puede ver y borrar.
-- **Horizonte vivo:** un paisaje original que sigue la hora, el clima (Open-Meteo, solo recibe la
-  ciudad), la consola y los cortes. También es widget, tablero y fondo de pantalla.
+- **Fondo de pantalla vivo:** un paisaje original que sigue la hora, el clima (Open-Meteo, solo recibe la
+  ciudad), la consola y los cortes. Es opcional.
 - **Acciones:** «Voy a jugar», «Ya terminé», «Me voy a dormir», reglas propias, voz, gestos, burbuja
   flotante y despertador.
 - **Televisor** con Google TV o Android TV, por el protocolo de su control remoto. **Música** con
@@ -50,28 +50,25 @@ Para **Spotify** se crea una app en su panel de desarrolladores con la direcció
 El **consumo en vivo** de cada puerto LAN sale de los bytes que cuenta el router. Depende de que su
 página los muestre: si no aparece una tabla con esos datos, Vigía lo dice y no inventa un número.
 
-**En preparación (1.5), sin publicar:** rediseño sobrio, con cada dato leído de verdad y su hora.
+**Versión 1.5:** cinco secciones (Inicio, Control, Internet, Juegos y Yo), con cada dato leído de verdad
+y, si deja de llegar, la hora de la última lectura. Vigía solo actúa cuando la persona lo toca o lo pide.
+El diseño está en `android/design/1.5.html` (datos de ejemplo). Cada color es una cosa: azul PS4, naranja TV,
+verde música, morado internet; el rojo marca fallas y siempre lleva texto.
 
-- Diseño en `android/design/1.5.html` (datos de ejemplo). Cada color es una cosa: azul PS4, naranja
-  TV, verde música, morado internet; el rojo solo marca fallas y siempre lleva texto.
-- Carátulas de canciones, juegos y apps del TV, ordenadas por uso. Se piden a su fuente oficial desde
-  el teléfono y no se guardan en el repositorio; si falta una, la persona pone su imagen.
-  Comprobado: PlayStation da la carátula por el código del juego que dice la consola (`titlecontainer`),
-  y Google Play publica el ícono de cada app por su nombre de paquete.
-- «Tu día»: qué pasaba en la casa a cada hora, con lo que Vigía alcanzó a anotar.
-- ¿Soy yo o es PlayStation?, mi disco, avance por capítulos, álbum, enviar fotos y videos al TV,
-  panel táctil, dictado, favoritos, búsqueda única y preguntas sobre los datos propios.
-- Prueba de conexiones: router, TV, entrada de la PS4, consola, Spotify e internet.
-- Volumen del TV con los botones del celular, control en la notificación y apagado con temporizador.
-- Tiempo de una descarga según el cable, historial del cable y aviso si baja a 100 con la PS4 encendida.
-- Spotify: lo que sigue en la cola y pedir un artista por voz.
-- Datos en vivo con la app abierta: TV al instante, consola e internet cada pocos segundos, Spotify
-  según su límite. Cada dato que deja de llegar se marca con la hora de la última lectura.
-- Ambiente del juego: el fondo toma la carátula difuminada; los colores de cada cosa no cambian.
-- Partida: duración, nota y canciones que sonaron, con botón para guardarlas como playlist
-  (`POST /me/playlists`, pide un permiso nuevo) y para compartirla.
-- Tu mes en carátulas, con el tamaño según el tiempo, y tablero en vivo con el celular acostado.
-- Descartado: que Vigía actúe sola. Solo hace algo cuando la persona lo toca o lo pide.
+- **Carátulas** de juegos, canciones y apps del TV. Se piden a su fuente oficial desde el teléfono y no
+  se guardan en el repositorio; la persona puede escoger otra o poner su foto.
+- **En vivo** con la app abierta: el TV avisa al instante; consola cada 5 segundos, ping cada 2 y Spotify según su límite.
+- **Tu día:** qué pasaba en la casa a cada hora, con lo que Vigía alcanzó a anotar.
+- **Control:** panel táctil, volumen, dictado, apps más usadas, apagado con temporizador, botones de volumen del
+  teléfono, widget y botón de silencio en la notificación. Un buscador encuentra la entrada de la PS4.
+- **Fotos y videos al TV** por Google Cast: el teléfono entrega el archivo solo a ese TV, dentro del wifi.
+- **Internet:** arreglo del cable paso a paso, historial del cable, tiempo de una descarga, prueba de conexiones y
+  «¿Soy yo o es PlayStation?». Los avisos oficiales se leen si su página responde; si no, hay un botón para abrirla.
+- **Juegos:** capítulos, espacio del disco según lo anotado, álbum, y cada partida con las canciones que sonaron, para
+  guardarlas como playlist privada o compartirlas. Tu mes en carátulas.
+- **Spotify:** lo que sigue, buscar y pedir un artista. Guardar playlists pide conectar la cuenta otra vez.
+- **Preguntas** sobre los datos propios, como «¿Qué sonó ayer?». Son reglas, no inteligencia artificial.
+- **Tablero** al acostar el celular en Inicio.
 
 Con un servidor:
 
@@ -99,7 +96,7 @@ Usa la misma clave en cada versión: Android no deja actualizar una app firmada 
 
 | Archivo | Qué hace |
 |---|---|
-| `android/assets/` | Pantallas: `app.js` (perfil y servidores), `home.js` (Inicio y Casa), `web.js` (navegador) |
+| `android/assets/` | Pantallas: `app.js` (perfil y servidores), `vivo.js` (pantallas principales), `home.js` y `live.js` (casa, listas y juegos), `web.js` (navegador) |
 | `android/java/…/Home.java` | Memoria de la casa |
 | `panel.py` | Órdenes que la app envía al servidor |
 | `monitor.py` | Consumo y alertas |

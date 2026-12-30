@@ -135,6 +135,61 @@ final class Lan {
         }
     }
 
+    /** Direcciones de PlayStation: tienda, cuentas y entrada a la red. */
+    static String[] sony = {"https://store.playstation.com/", "https://ca.account.sony.com/",
+            "https://auth.api.sonyentertainmentnetwork.com/"};
+    static String sonyStatus = "https://status.playstation.com/data/statuses/region/SCEA.json";
+
+    /** {answered, of, notice}: cuántos servicios contestan y qué avisa su página de estado, si se deja leer. */
+    static JSONObject playstation(String country) throws Exception {
+        int answered = 0;
+        for (String url : sony) {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(5000);
+                c.setReadTimeout(6000);
+                c.setInstanceFollowRedirects(false);
+                if (c.getResponseCode() < 500) answered++;
+                c.disconnect();
+            } catch (IOException ignored) {
+                // ese no contestó
+            }
+        }
+        JSONObject out = new JSONObject().put("answered", answered).put("of", sony.length);
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(sonyStatus).openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(6000);
+            java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buffer = new byte[8192];
+                for (int n; all.size() < 4 << 20 && (n = in.read(buffer)) > 0; ) all.write(buffer, 0, n);
+            }
+            out.put("notice", notice(new JSONObject(all.toString("UTF-8")), country));
+        } catch (IOException | org.json.JSONException ignored) {
+            // no se deja leer: la pantalla ofrece abrirla
+        }
+        return out;
+    }
+
+    /** Servicios con problemas en ese país según PlayStation, o vacío si todo va bien. */
+    static String notice(JSONObject page, String country) throws Exception {
+        JSONArray all = page.getJSONArray("countries");
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject one = all.getJSONObject(i);
+            if (!one.optString("countryCode").equalsIgnoreCase(country)) continue;
+            java.util.Set<String> bad = new java.util.LinkedHashSet<>();
+            if (one.optJSONArray("status") != null && one.getJSONArray("status").length() > 0) bad.add("PlayStation Network");
+            JSONArray services = one.optJSONArray("services");
+            for (int j = 0; services != null && j < services.length(); j++) {
+                JSONArray status = services.getJSONObject(j).optJSONArray("status");
+                if (status != null && status.length() > 0) bad.add(services.getJSONObject(j).optString("serviceName", "Un servicio"));
+            }
+            return String.join(", ", bad);
+        }
+        throw new org.json.JSONException("sin ese país");
+    }
+
     /** Pregunta rápida: cuáles de los aparatos con nombre propio siguen en su sitio y se llaman igual. */
     static JSONArray known(String own, JSONArray devices) throws Exception {
         JSONArray found = new JSONArray();

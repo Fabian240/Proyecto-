@@ -24,6 +24,8 @@ final class Local {
     private final Network network;
     private final Safe safe;
     private Tv tv;
+    /** Recibe el estado del TV en cuanto cambia. */
+    volatile java.util.function.Consumer<JSONObject> watcher;
     private Tv.Pairing pairing;
 
     Local(Home home, Network network, Safe safe) {
@@ -55,6 +57,13 @@ final class Local {
             case "editConsole": home.editConsole(args.getInt("id"), args); break;
             case "removeConsole": home.removeConsole(args.getInt("id")); break;
             case "look": needWifi(); consoles(); break;
+            case "live": needWifi(); consoles(); return home.now(now());
+            case "pulse": {
+                int ms = Lan.ping();
+                if (network.wifi()) home.pulse(ms, now);
+                return new JSONObject().put("ms", ms);
+            }
+            case "playstation": return Lan.playstation(args.optString("country", "CO"));
             case "charged": home.charged(args.getInt("id"), now); break;
             case "drained": home.drained(args.getInt("id")); break;
             case "cleaned": home.cleaned(args.getInt("id"), now); break;
@@ -211,12 +220,24 @@ final class Local {
             if (this.tv == null) {
                 String saved = safe.load();
                 if (saved == null) throw new Ssh.Failure("tv", "Primero enlaza tu televisor");
-                this.tv = new Tv(new JSONObject(saved));
+                Tv fresh = new Tv(new JSONObject(saved));
+                fresh.changed = () -> note(fresh);
+                this.tv = fresh;
             }
             tv = this.tv;
         }
         switch (action) {
-            case "state": return tv.state();
+            case "state": {
+                JSONObject state = tv.state();
+                if (state.getBoolean("on")) home.tv(state.getString("app"), state.getInt("volume"), now());
+                return state;
+            }
+            case "hdmi": {
+                // La entrada que la persona confirmó para su consola.
+                String saved = home.pref().optString("hdmi");
+                if (saved.isEmpty()) throw new Ssh.Failure("form", "Primero busca la PS4 en Control");
+                return tv(saved.startsWith("content:") ? "source" : saved, saved);
+            }
             case "on": tv.power(true); break;
             case "off": tv.power(false); break;
             case "write": tv.write(arg); break;
@@ -229,13 +250,31 @@ final class Local {
                 break;
             }
             case "app": {
-                if (!arg.startsWith("https://")) throw new Ssh.Failure("bug", "Enlace no válido");
-                tv.app(arg);
+                boolean name = arg.matches("[A-Za-z]\\w*(\\.\\w+)+");
+                if (!name && !arg.startsWith("https://")) throw new Ssh.Failure("bug", "Enlace no válido");
+                tv.app(name ? "market://launch?id=" + arg : arg);
                 break;
             }
             default: tv.key(key(action));
         }
         return JSONObject.NULL;
+    }
+
+    private void note(Tv tv) {
+        try {
+            JSONObject state = tv.peek();
+            if (state.getBoolean("on")) home.tv(state.getString("app"), state.getInt("volume"), now());
+            java.util.function.Consumer<JSONObject> watcher = this.watcher;
+            if (watcher != null) watcher.accept(state);
+        } catch (Exception ignored) {
+            // la próxima consulta lo corrige
+        }
+    }
+
+    /** Dirección del TV enlazado, o vacío. */
+    String tvAddress() throws Exception {
+        String saved = safe.load();
+        return saved == null ? "" : new JSONObject(saved).getString("ip");
     }
 
     /** Un vistazo completo a la casa. Devuelve las acciones que tocan según las reglas. */
@@ -247,6 +286,13 @@ final class Local {
             boolean here = atHome();
             seen.put("home", here).put("ping", ms);
             if (here) home.ping(ms, now());
+            if (here && hasTv()) {
+                try {
+                    tv("state", "");
+                } catch (Exception ignored) {
+                    // apagado del todo: no hay nada que anotar
+                }
+            }
         }
         return home.step(seen, now());
     }

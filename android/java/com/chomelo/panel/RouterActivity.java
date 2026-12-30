@@ -33,13 +33,13 @@ public class RouterActivity extends Activity implements RouterPage.Listener {
         bar.setPadding(dp(16), dp(8), dp(8), dp(8));
         bar.setBackgroundColor(getColor(R.color.page));
         note = new TextView(this);
-        note.setTextColor(0xFFF6EFE9);
+        note.setTextColor(0xFFF3F4F6);
         note.setTextSize(15);
         bar.addView(note, new LinearLayout.LayoutParams(0, -2, 1));
         Button close = new Button(this, null, android.R.attr.borderlessButtonStyle);
         close.setText("Cerrar");
         close.setAllCaps(false);
-        close.setTextColor(0xFFFFB473);
+        close.setTextColor(0xFFF3F4F6);
         close.setOnClickListener(v -> finish());
         bar.addView(close);
         String goal = getIntent().getStringExtra(GOAL);

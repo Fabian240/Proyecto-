@@ -51,9 +51,12 @@ final class Tv {
     private volatile String app = "";
     private volatile int volume = -1;
     private volatile int loudest;
+    private volatile boolean muted;
     private volatile int counter;
     private volatile int field;
     private volatile long used;
+    /** Se llama cuando cambia la app, el volumen o el encendido. */
+    volatile Runnable changed = () -> { };
 
     /** saved: {ip, key, cert, tv}, como lo dejó el enlace. */
     Tv(JSONObject saved) throws Exception {
@@ -313,6 +316,7 @@ final class Tv {
                 if (answer.number(2) != 200 || answer.inside(41) == null) {
                     throw new Ssh.Failure("form", "El televisor no aceptó el código. Empieza otra vez.");
                 }
+                socket.setSoTimeout(500); // para no esperar la despedida del TV
                 socket.close();
                 return new JSONObject(saved.toString()).put("tv", text(print(server)));
             } catch (IOException e) {
@@ -423,6 +427,7 @@ final class Tv {
                     if (info != null) {
                         app = info.text(12);
                         counter = info.number(1);
+                        changed.run();
                     }
                     if (part.inside(2) != null) field = part.inside(2).number(1);
                 } else if ((part = m.inside(22)) != null) {
@@ -430,12 +435,15 @@ final class Tv {
                 } else if ((part = m.inside(50)) != null) {
                     loudest = part.number(6);
                     volume = part.number(7);
+                    muted = part.number(8) == 1;
+                    changed.run();
                 } else if ((part = m.inside(40)) != null) {
                     on = part.number(1) == 1;
                     synchronized (this) {
                         started = true;
                         notifyAll();
                     }
+                    changed.run();
                 }
             }
         } catch (IOException ignored) {
@@ -490,7 +498,13 @@ final class Tv {
 
     JSONObject state() throws Exception {
         open();
-        return new JSONObject().put("on", on).put("app", app).put("volume", volume).put("max", loudest);
+        return peek();
+    }
+
+    /** Lo último que dijo el TV, sin preguntar. */
+    JSONObject peek() throws org.json.JSONException {
+        return new JSONObject().put("on", on).put("app", app).put("volume", volume).put("max", loudest)
+                .put("muted", muted);
     }
 
     synchronized void close() {

@@ -61,6 +61,13 @@ final class Phone implements Local.Network {
         }, ZoneId.systemDefault());
         local = new Local(home, this, safe(context, "tv"));
         spotify = new Spotify(safe(context, "spotify"), client(context));
+        spotify.heard = (song, progress) -> {
+            try {
+                home.song(song, progress, Local.now());
+            } catch (Exception ignored) {
+                // la canción se ve igual, solo no queda anotada
+            }
+        };
     }
 
     private static Local.Safe safe(Context context, String name) {

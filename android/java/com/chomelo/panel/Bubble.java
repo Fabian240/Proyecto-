@@ -24,7 +24,7 @@ final class Bubble {
         view = new LinearLayout(context);
         view.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable back = new GradientDrawable();
-        back.setColor(0xF02F2637);
+        back.setColor(0xF024272C);
         back.setCornerRadius(dp(28));
         view.setBackground(back);
         ImageView logo = button(R.drawable.tower, "Abrir los botones", null);

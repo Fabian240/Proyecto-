@@ -52,17 +52,25 @@ public class MainActivity extends Activity {
     private static final int OPEN = 2;
     private static final int LISTEN = 3;
     private static final int COPY = 4;
+    private static final int PICTURE = 5;
+    private static final int SEND = 6;
+    /** Lo que se consulta a cada momento: no hace falta repintar los widgets cada vez. */
+    private static final String QUIET = "home:(live|pulse|tv|home|playstation)";
 
     private final ExecutorService checks = Executors.newFixedThreadPool(3);
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService lan = Executors.newFixedThreadPool(2);
+    private final ExecutorService beat = Executors.newFixedThreadPool(2);
+    private final ExecutorService tv = Executors.newSingleThreadExecutor();
+    private final ExecutorService art = Executors.newFixedThreadPool(3);
+    private boolean keys; // los botones de volumen mueven el TV
+    private Uri shared; // la foto o el video que llegó por «Compartir»
     private WebView web;
     private Api api;
     private long left; // cuándo se dejó de ver la app
     private int fileRequest;
     private String fileText;
     private FrameLayout page;
-    private SceneView scene;
     private boolean board;
     private JSONObject pending; // a dónde ir cuando se entre
 
@@ -80,13 +88,9 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         web = new WebView(this);
         page = new FrameLayout(this);
-        scene = new SceneView(this);
-        scene.setVisibility(View.GONE);
-        page.addView(scene);
         page.addView(web);
         setContentView(page);
         look(getPreferences(MODE_PRIVATE).getString("theme", "dark"));
-        paint();
         take(getIntent());
         WatchService.unquiet(this);
         WebSettings settings = web.getSettings();
@@ -107,36 +111,15 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html");
     }
 
-    private void paint() {
-        try {
-            scene.scene.set(Phone.get(this).home.scene(Local.now()));
-        } catch (Exception ignored) {
-            // se queda el paisaje anterior
-        }
-        bars();
-    }
-
-    /** Con el paisaje a la vista, la barra de arriba sigue al cielo. */
-    private void bars() {
-        if (scene.getVisibility() != View.VISIBLE) {
-            look(getPreferences(MODE_PRIVATE).getString("theme", "dark"));
-            return;
-        }
-        getWindow().setStatusBarColor(scene.scene.top(SceneView.now()));
-        getWindow().setNavigationBarColor(0xFF120E17);
-        if (!board) web.setSystemUiVisibility(0);
-    }
-
     /** Color de las barras del teléfono según la apariencia elegida. */
     private void look(String theme) {
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         boolean dark = theme.equals("dark") || theme.equals("auto") && night;
-        int page = dark ? 0xFF120E17 : 0xFFF7F1EA;
+        int page = dark ? 0xFF0C0D0F : 0xFFF7F7F5;
         getWindow().setStatusBarColor(page);
         getWindow().setNavigationBarColor(page);
-        // Transparente: detrás está el paisaje, o este mismo color.
-        web.setBackgroundColor(0);
+        web.setBackgroundColor(page);
         this.page.setBackgroundColor(page);
         web.setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -145,7 +128,7 @@ public class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
-        bars();
+        if (!board) look(getPreferences(MODE_PRIVATE).getString("theme", "dark"));
     }
 
     private byte[] asset(String name) throws IOException {
@@ -222,9 +205,16 @@ public class MainActivity extends Activity {
             return;
         }
         final Uri uri = data.getData();
+        if (code == SEND) {
+            send(id, uri);
+            return;
+        }
         worker.execute(() -> {
             try {
-                if (code == COPY) {
+                if (code == PICTURE) {
+                    Art.put(this, text, uri);
+                    answer(id, result(JSONObject.NULL));
+                } else if (code == COPY) {
                     getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
                             | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                     Copies.set(this, uri.toString(), text);
@@ -245,6 +235,95 @@ public class MainActivity extends Activity {
                 answer(id, error("file", "No pude usar ese archivo"));
             }
         });
+    }
+
+    /** Muestra en el TV una foto o un video de la galería. */
+    private void send(int id, Uri uri) {
+        tv.execute(() -> {
+            try {
+                Phone phone = Phone.get(this);
+                String ip = phone.local.tvAddress();
+                String own = phone.own();
+                if (ip.isEmpty()) throw new Ssh.Failure("tv", "Primero enlaza tu televisor");
+                if (own == null) throw new Ssh.Failure("network", "Conéctate al wifi de tu casa");
+                String type = String.valueOf(getContentResolver().getType(uri));
+                if (type.startsWith("image/")) {
+                    // Convertida: así abre en cualquier TV y va sin los datos de lugar.
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    Art.read(this, uri, 1920).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out);
+                    byte[] bytes = out.toByteArray();
+                    Cast.show(ip, own, new Cast.Item() {
+                        @Override
+                        public String type() {
+                            return "image/jpeg";
+                        }
+
+                        @Override
+                        public long size() {
+                            return bytes.length;
+                        }
+
+                        @Override
+                        public InputStream open(long from) {
+                            return new java.io.ByteArrayInputStream(bytes, (int) from, bytes.length - (int) from);
+                        }
+                    });
+                } else if (type.startsWith("video/")) {
+                    long size;
+                    try (android.content.res.AssetFileDescriptor f = getContentResolver().openAssetFileDescriptor(uri, "r")) {
+                        size = f.getLength();
+                    }
+                    if (size <= 0) throw new Ssh.Failure("file", "Ese video no se puede enviar. Escógelo desde la galería.");
+                    Cast.show(ip, own, new Cast.Item() {
+                        @Override
+                        public String type() {
+                            return type;
+                        }
+
+                        @Override
+                        public long size() {
+                            return size;
+                        }
+
+                        @Override
+                        public InputStream open(long from) throws IOException {
+                            InputStream in = getContentResolver().openInputStream(uri);
+                            for (long left = from; left > 0; ) {
+                                long n = in.skip(left);
+                                if (n <= 0) throw new IOException("no se puede adelantar");
+                                left -= n;
+                            }
+                            return in;
+                        }
+                    });
+                } else {
+                    throw new Ssh.Failure("file", "Solo puedo enviar fotos y videos");
+                }
+                answer(id, result(type.startsWith("video/") ? "video" : "foto"));
+            } catch (Ssh.Failure e) {
+                answer(id, error(e.code, e.getMessage()));
+            } catch (Exception e) {
+                answer(id, error("file", "No pude abrir ese archivo"));
+            }
+        });
+    }
+
+    /** Con el control a la vista, los botones de volumen del teléfono mueven el del televisor. */
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        boolean up = e.getKeyCode() == android.view.KeyEvent.KEYCODE_VOLUME_UP;
+        if (!keys || !up && e.getKeyCode() != android.view.KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(e);
+        if (e.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+            tv.execute(() -> {
+                try {
+                    Phone.get(this).local.tv(up ? "louder" : "quieter", "");
+                } catch (Exception failed) {
+                    keys = false; // el TV no contesta: los botones vuelven al teléfono
+                    runOnUiThread(() -> js("window.onKeys&&onKeys(false)"));
+                }
+            });
+        }
+        return true;
     }
 
     private boolean canNotify() {
@@ -276,6 +355,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         stopLive("pause");
+        Phone.get(this).local.watcher = null;
         web.onPause();
         getSystemService(SensorManager.class).unregisterListener(shaking);
     }
@@ -284,7 +364,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
-        paint();
+        Phone.get(this).local.watcher = state -> runOnUiThread(() -> js("window.onTv&&onTv(" + state + ")"));
         SensorManager sensors = getSystemService(SensorManager.class);
         Sensor sensor = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         if (sensor != null && pref("gestures")) sensors.registerListener(shaking, sensor, SensorManager.SENSOR_DELAY_UI);
@@ -297,6 +377,10 @@ public class MainActivity extends Activity {
         worker.shutdownNow();
         checks.shutdownNow();
         lan.shutdownNow();
+        beat.shutdownNow();
+        tv.shutdownNow();
+        art.shutdownNow();
+        if (isFinishing()) Cast.close();
         if (router != null) router.close();
         web.destroy();
         super.onDestroy();
@@ -392,6 +476,12 @@ public class MainActivity extends Activity {
         try {
             if (action.startsWith("go.")) {
                 pending = new JSONObject().put("go", action.substring(3));
+            } else if (action.equals(Intent.ACTION_SEND) && String.valueOf(intent.getType()).matches("(image|video)/.*")) {
+                Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                // Solo lo que otra app comparte: nunca un archivo interno de Vigía.
+                if (uri == null || !"content".equals(uri.getScheme())) return;
+                shared = uri;
+                pending = new JSONObject().put("go", "enviar").put("kind", intent.getType().substring(0, 5));
             } else if (action.equals(Intent.ACTION_SEND) && intent.getStringExtra(Intent.EXTRA_TEXT) != null) {
                 String text = intent.getStringExtra(Intent.EXTRA_TEXT);
                 String title = intent.getStringExtra(Intent.EXTRA_SUBJECT);
@@ -414,23 +504,25 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void call(final int id, final String op, final String args) {
             boolean home = op.startsWith("home:");
-            (op.equals("check") ? checks : home ? lan : worker).execute(() -> {
+            (op.equals("check") ? checks : op.equals("home:tv") ? tv : op.matches("home:(live|pulse)") ? beat
+                    : home ? lan : worker).execute(() -> {
                 String text = api.call(op, args);
                 if ((op.equals("connect") || op.equals("add") || op.equals("home:addConsole")
                         || op.equals("home:scan")) && text.contains("\"ok\":true")) {
                     AlertsJob.schedule(MainActivity.this);
                 }
-                if (home) {
+                if (home && !op.matches(QUIET)) {
                     Widgets.update(MainActivity.this);
                     if (op.equals("home:set")) Alarm.plan(MainActivity.this);
                     if (op.equals("home:addConsole")) WatchService.resume(MainActivity.this);
-                    paint();
                 }
                 if (op.equals("wipe")) {
                     AlertsJob.cancel(MainActivity.this);
                     Widgets.clear(MainActivity.this);
                     RouterPage.forget(MainActivity.this);
                     Copies.forget(MainActivity.this);
+                    Art.clear(MainActivity.this);
+                    BootReceiver.tvOff(MainActivity.this, 0);
                     try {
                         Phone.get(MainActivity.this).spotify.forget();
                     } catch (Exception ignored) {
@@ -461,7 +553,8 @@ public class MainActivity extends Activity {
                     .put("overlay", Settings.canDrawOverlays(a)).put("tv", Phone.get(a).local.hasTv())
                     .put("router", RouterPage.hasPassword(a)).put("refused", RouterPage.refused(a))
                     .put("copy", Copies.last(a)).put("sdk", Build.VERSION.SDK_INT)
-                    .put("reading", router != null).toString();
+                    .put("reading", router != null)
+                    .put("tvoff", BootReceiver.tvOff(a)).toString();
         }
 
         /** Lo que se pidió desde fuera, una sola vez. */
@@ -472,22 +565,12 @@ public class MainActivity extends Activity {
             return now == null ? "null" : now.toString();
         }
 
-        /** on: se ve el paisaje detrás de la página. where: a qué altura va la tierra. */
+        /** Tablero: sin barras y con la pantalla encendida. lock: además se queda acostado. */
         @JavascriptInterface
-        public void scene(final boolean on, final double where) {
-            runOnUiThread(() -> {
-                scene.horizon((float) where);
-                scene.setVisibility(on ? View.VISIBLE : View.GONE);
-                bars();
-            });
-        }
-
-        /** Tablero: acostado, sin barras y con la pantalla encendida. */
-        @JavascriptInterface
-        public void board(final boolean on) {
+        public void board(final boolean on, final boolean lock) {
             runOnUiThread(() -> {
                 board = on;
-                setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                setRequestedOrientation(on && lock ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
                 if (on) {
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -495,9 +578,97 @@ public class MainActivity extends Activity {
                             | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
                 } else {
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    bars();
+                    look(getPreferences(MODE_PRIVATE).getString("theme", "dark"));
                 }
             });
+        }
+
+        /** La carátula o el ícono de esa clave; null si no hay. */
+        @JavascriptInterface
+        public void art(final int id, final String key) {
+            art.execute(() -> {
+                try {
+                    String data = Art.page(MainActivity.this, key);
+                    answer(id, result(data == null ? JSONObject.NULL : data));
+                } catch (Exception e) {
+                    answer(id, result(JSONObject.NULL));
+                }
+            });
+        }
+
+        /** Juegos de la tienda con ese nombre. */
+        @JavascriptInterface
+        public void artFind(final int id, final String name) {
+            art.execute(() -> {
+                try {
+                    answer(id, result(Art.find(name)));
+                } catch (Ssh.Failure e) {
+                    answer(id, error(e.code, e.getMessage()));
+                } catch (Exception e) {
+                    answer(id, error("bug", "La tienda respondió algo que no entendí"));
+                }
+            });
+        }
+
+        /** Escoge una imagen de la galería y la guarda con esa clave. */
+        @JavascriptInterface
+        public void artPick(final int id, final String key) {
+            if (!key.matches("(own|album):[^\\n]{1,120}")) return;
+            runOnUiThread(() -> pick(id, PICTURE, key, "image/*"));
+        }
+
+        @JavascriptInterface
+        public void artDrop(final String key) {
+            if (!key.matches("(own|album):[^\\n]{1,120}")) return;
+            art.execute(() -> {
+                try {
+                    Art.drop(MainActivity.this, key);
+                } catch (Exception ignored) {
+                    // no estaba
+                }
+            });
+        }
+
+        private void pick(int id, int code, String text, String... types) {
+            fileRequest = id;
+            fileText = text;
+            startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(types.length == 1 ? types[0] : "*/*").putExtra(Intent.EXTRA_MIME_TYPES, types), code);
+        }
+
+        /** Envía al TV lo que llegó por «Compartir» o, si no hay, deja escogerlo. */
+        @JavascriptInterface
+        public void cast(final int id, final boolean received) {
+            runOnUiThread(() -> {
+                if (!received) pick(id, SEND, null, "image/*", "video/*");
+                else if (shared == null) answer(id, error("file", "Escoge el archivo otra vez"));
+                else send(id, shared);
+            });
+        }
+
+        @JavascriptInterface
+        public void castStop(final int id) {
+            tv.execute(() -> {
+                try {
+                    Cast.stop(Phone.get(MainActivity.this).local.tvAddress());
+                    answer(id, result(JSONObject.NULL));
+                } catch (Ssh.Failure e) {
+                    answer(id, error(e.code, e.getMessage()));
+                } catch (Exception e) {
+                    answer(id, error("tv", "El televisor no contestó"));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void keys(final boolean on) {
+            keys = on;
+        }
+
+        /** Apaga el TV en esos minutos; 0 lo cancela. */
+        @JavascriptInterface
+        public void tvOff(final int minutes) {
+            BootReceiver.tvOff(MainActivity.this, Math.max(0, Math.min(minutes, 600)));
         }
 
         @JavascriptInterface
@@ -590,6 +761,7 @@ public class MainActivity extends Activity {
                     if (!what.startsWith("https://")) return false;
                     intent = view(what);
                     break;
+                case "psn": intent = view("https://status.playstation.com/"); break;
                 case "remoteplay":
                     intent = getPackageManager().getLaunchIntentForPackage("com.playstation.remoteplay");
                     if (intent == null) intent = view("market://details?id=com.playstation.remoteplay");

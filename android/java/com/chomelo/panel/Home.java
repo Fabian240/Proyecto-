@@ -25,7 +25,7 @@ final class Home {
 
     static final List<String> LISTS = Arrays.asList("games", "notes", "dates", "costs", "prefs",
             "spots", "todos", "bills", "orders", "friends", "plays", "rules", "wish", "capsules", "goals",
-            "places", "inbox");
+            "places", "inbox", "covers", "album");
     static final List<String> TYPES = Arrays.asList("ps4", "ps5", "xone", "xseries", "x360", "switch");
     private static final int GAP = 40 * 60;      // dos vistazos seguidos son la misma partida
     private static final int PAD_LIFE = 300;     // minutos, hasta aprender la duración real
@@ -33,7 +33,9 @@ final class Home {
 
     private final Store store;
     private final ZoneId zone;
+    private static final int TAPE = 12 * 60;    // vistazos del TV y la música que se unen
     private JSONObject data;
+    private final java.util.Map<String, Object[]> written = new java.util.HashMap<>();
 
     Home(Store store, ZoneId zone) {
         this.store = store;
@@ -53,10 +55,11 @@ final class Home {
     }
 
     private void prepare() throws JSONException {
-        for (String key : new String[]{"consoles", "sessions", "pings", "speeds", "devices", "drops", "fiber"}) {
+        for (String key : new String[]{"consoles", "sessions", "pings", "speeds", "devices", "drops", "fiber",
+                "songs", "tv", "cable"}) {
             if (!data.has(key)) data.put(key, new JSONArray());
         }
-        for (String key : new String[]{"told", "lists", "habits"}) {
+        for (String key : new String[]{"told", "lists", "habits", "titles"}) {
             if (!data.has(key)) data.put(key, new JSONObject());
         }
         if (!data.has("next")) data.put("next", 1);
@@ -64,6 +67,14 @@ final class Home {
 
     private void save() throws Exception {
         store.save(data.toString());
+    }
+
+    /** Lo que se mira cada pocos segundos se escribe si cambió o si pasó un minuto: cuida la memoria. */
+    private void save(String what, String now, long at) throws Exception {
+        Object[] last = written.get(what);
+        if (last != null && last[0].equals(now) && Math.abs(at - (Long) last[1]) < 60) return;
+        written.put(what, new Object[]{now, at});
+        save();
     }
 
     synchronized String export() {
@@ -85,7 +96,7 @@ final class Home {
     /** Borra lo aprendido, pero conserva consolas y listas. */
     synchronized void forget() throws Exception {
         for (String key : new String[]{"sessions", "pings", "speeds", "devices", "told", "router", "drops", "fiber",
-                "habits", "snap", "failing"}) data.remove(key);
+                "habits", "snap", "failing", "songs", "tv", "cable", "titles"}) data.remove(key);
         prepare();
         save();
     }
@@ -99,6 +110,51 @@ final class Home {
             c.put("padLeft", padLeft(c, now));
         }
         return view.put("insights", insights(now)).put("now", now).put("scene", scene(now));
+    }
+
+    /** Solo lo que cambia a cada momento, para la pantalla en vivo. */
+    synchronized JSONObject now(long now) throws Exception {
+        JSONArray all = consoles();
+        for (int i = 0; i < all.length(); i++) all.getJSONObject(i).put("padLeft", padLeft(all.getJSONObject(i), now));
+        JSONObject out = new JSONObject().put("consoles", all).put("now", now).put("scene", scene(now));
+        for (String key : new String[]{"sessions", "songs", "tv"}) {
+            JSONArray list = data.getJSONArray(key);
+            JSONArray tail = new JSONArray();
+            for (int i = Math.max(0, list.length() - 6); i < list.length(); i++) tail.put(list.get(i));
+            out.put(key, new JSONObject().put("count", list.length()).put("tail", tail));
+        }
+        return out;
+    }
+
+    /** Anota que el TV está encendido y en qué app. Tramos de [desde, hasta, app, volumen]. */
+    synchronized void tv(String app, int volume, long now) throws Exception {
+        JSONArray all = data.getJSONArray("tv");
+        JSONArray last = all.length() == 0 ? null : all.getJSONArray(all.length() - 1);
+        boolean near = last != null && now >= last.getLong(1) && now - last.getLong(1) <= TAPE;
+        if (near && last.getString(2).equals(app)) {
+            last.put(1, now).put(3, volume);
+        } else {
+            all.put(new JSONArray().put(near ? last.getLong(1) : now).put(now).put(app).put(volume));
+            while (all.length() > 1500) all.remove(0);
+        }
+        save("tv", app, now);
+    }
+
+    /** Anota la canción que suena. progress: segundos que lleva, para saber cuándo empezó. */
+    synchronized void song(JSONObject song, long progress, long now) throws Exception {
+        String uri = song.optString("uri");
+        if (uri.isEmpty()) return;
+        JSONArray all = data.getJSONArray("songs");
+        JSONObject last = all.length() == 0 ? null : all.getJSONObject(all.length() - 1);
+        if (last != null && last.getString("u").equals(uri) && now >= last.getLong("e") && now - last.getLong("e") <= TAPE) {
+            last.put("e", now);
+        } else {
+            long start = Math.min(now, Math.max(now - Math.max(0, progress), last == null ? 0 : last.getLong("e")));
+            all.put(new JSONObject().put("s", start).put("e", now).put("u", uri).put("t", song.optString("title"))
+                    .put("a", song.optString("artist")).put("c", song.optString("cover")));
+            while (all.length() > 1500) all.remove(0);
+        }
+        save("song", uri, now);
     }
 
     // ---------- Consolas ----------
@@ -170,6 +226,10 @@ final class Home {
             if (answer.has("ip")) c.put("ip", answer.getString("ip"));
             if (answer.has("version")) c.put("version", answer.getString("version"));
         }
+        // El código del juego sirve para pedir su carátula oficial.
+        if (!game.isEmpty() && answer.optString("title").matches("[A-Z]{4}\\d{5}(_\\d\\d)?")) {
+            data.getJSONObject("titles").put(game, answer.getString("title"));
+        }
         if (on) {
             JSONArray sessions = data.getJSONArray("sessions");
             JSONObject last = null;
@@ -186,7 +246,7 @@ final class Home {
                 while (sessions.length() > 3000) sessions.remove(0);
             }
         }
-        save();
+        save("console" + id, on + game + (answer != null), now);
     }
 
     /** Minutos de consola encendida desde un momento. */
@@ -244,6 +304,12 @@ final class Home {
 
     synchronized void ping(int ms, long now) throws Exception {
         sample("pings", ms, now, 2500);
+    }
+
+    /** El ping en vivo se mide a cada momento, pero solo se guarda uno por minuto. */
+    synchronized void pulse(int ms, long now) throws Exception {
+        JSONArray all = data.getJSONArray("pings");
+        if (all.length() == 0 || now - all.getJSONArray(all.length() - 1).getLong(0) >= 60) ping(ms, now);
     }
 
     synchronized void speed(double mbps, long now) throws Exception {
@@ -314,7 +380,29 @@ final class Home {
         }
         data.put("router", new JSONObject(status.toString()).put("cuts", cuts).put("at", now)
                 .put("from", r.optLong("from", now)));
+        // Con la consola en reposo el cable va lento y es normal: solo se anota encendida.
+        int mbps = wire(status.optJSONArray("ports"));
+        if (mbps > 0 && lit(now) != null) {
+            JSONArray cable = data.getJSONArray("cable");
+            if (cable.length() == 0 || cable.getJSONArray(cable.length() - 1).getInt(1) != mbps
+                    || now - cable.getJSONArray(cable.length() - 1).getLong(0) > 6 * 3600) {
+                cable.put(new JSONArray().put(now).put(mbps));
+                while (cable.length() > 200) cable.remove(0);
+            }
+        }
         save();
+    }
+
+    /** Velocidad del único cable conectado; 0 si hay varios o ninguno, porque no se sabe cuál es. */
+    private static int wire(JSONArray ports) throws JSONException {
+        int up = 0;
+        int mbps = 0;
+        for (int i = 0; ports != null && i < ports.length(); i++) {
+            if (!ports.getJSONObject(i).optBoolean("up")) continue;
+            up++;
+            mbps = ports.getJSONObject(i).optInt("mbps");
+        }
+        return up == 1 ? mbps : 0;
     }
 
     /** Si ese contador volvió a empezar: ahora arranca más tarde que en la lectura anterior. */
@@ -852,7 +940,15 @@ final class Home {
                 list.add(new Notice("Tu internet está más lento de lo normal",
                         "El ping está en " + Math.round(pings.getJSONArray(pings.length() - 1).getDouble(1))
                                 + " ms y lo normal son " + Math.round(normal)
-                                + ". Puede ser una descarga en casa o tu proveedor. Usa «¿Por qué está lento?»."));
+                                + ". Puede ser una descarga en casa o tu proveedor. Usa «Arregla mi internet»."));
+            }
+        }
+        JSONArray cable = data.getJSONArray("cable");
+        if (cable.length() > 0) {
+            JSONArray last = cable.getJSONArray(cable.length() - 1);
+            if (last.getInt(1) <= 100 && now - last.getLong(0) < 3600 && lit(now) != null && tell("cable", now)) {
+                list.add(new Notice("El cable de la consola va a " + last.getInt(1) + " Mbps",
+                        "Debería ir a 1000. En Internet te muestro cómo arreglarlo paso a paso."));
             }
         }
         life(list, now);

@@ -6,6 +6,7 @@
     <string name="running">Vigía despierta</string>
     <string name="alarm">Despertador</string>
     <string name="keep">Guardar en Vigía</string>
+    <string name="send">Ver en el TV</string>
     <string name="wall">El paisaje de tu casa: sigue la hora, tu consola y tu internet.</string>
     <string name="play">Voy a jugar</string>
     <string name="pause">Pausar o seguir</string>
@@ -13,10 +14,14 @@
     <string name="refresh">Actualizar</string>
     <string name="widget_console">Consola</string>
     <string name="widget_ping">Ping</string>
-    <string name="widget_medium">El paisaje de Vigía</string>
+    <string name="widget_medium">Tu juego</string>
     <string name="widget_large">Todo Vigía</string>
+    <string name="widget_remote">Control del TV</string>
+    <string name="tv_power">Encender o apagar el TV</string>
+    <string name="tv_mute">Silenciar el TV</string>
+    <string name="tv_play">Pausar o seguir en el TV</string>
     <color name="brand">#E98B4A</color>
-    <color name="page">#120E17</color>
+    <color name="page">#0C0D0F</color>
     <style name="App" parent="android:Theme.DeviceDefault.NoActionBar">
         <item name="android:statusBarColor">@color/page</item>
         <item name="android:navigationBarColor">@color/page</item>

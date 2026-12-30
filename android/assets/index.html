@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head><body>
 <div id="splash" aria-hidden="true"></div>
-<header id="top"><button class="icon" id="home" aria-label="Volver"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><svg class="logo" viewBox="22 22 64 64"><rect x="22" y="22" width="64" height="64" rx="15" fill="#c9552f"/><path d="M31 54C37 43 45 38 54 38S71 43 77 54C71 65 63 70 54 70S37 65 31 54Z" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round"/><circle cx="54" cy="54" r="9" fill="#fff"/><circle cx="54" cy="54" r="3.8" fill="#e98b4a"/></svg><b id="where">Vigía</b><span id="state"></span><button class="icon" id="refresh" aria-label="Actualizar"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button></header>
+<header id="top"><button class="icon" id="home" aria-label="Volver"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><svg class="logo" viewBox="22 22 64 64"><rect x="22" y="22" width="64" height="64" rx="15" fill="#e98b4a"/><path d="M31 54C37 43 45 38 54 38S71 43 77 54C71 65 63 70 54 70S37 65 31 54Z" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round"/><circle cx="54" cy="54" r="9" fill="#fff"/><circle cx="54" cy="54" r="3.8" fill="#e98b4a"/></svg><b id="where">Vigía</b><span id="state"></span><button class="icon" id="refresh" aria-label="Actualizar"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button></header>
 <main>
 <section id="v-new" class="gate" hidden><div class="biglogo"></div><h1>Vigía</h1><p class="dim">Crea tu perfil</p>
 <form id="create" class="f"><label>Usuario<input id="nname" autocomplete="off" maxlength="40"></label>
@@ -42,7 +42,7 @@
 <div class="card"><h2>Privacidad</h2><label class="sw">Ocultar las IP en la app<input type="checkbox" id="hide"></label></div>
 <div class="card"><h2>Segundo plano</h2><p class="dim">Android frena las apps cerradas. Sin esta restricción, los avisos y los widgets llegan mejor.</p><button id="battery" style="width:100%">Quitar la restricción de batería</button></div>
 <div class="card"><h2>Lo que Vigía sabe</h2><p class="dim">Ver y borrar lo que ha aprendido de tu casa.</p><button data-go="memoria" style="width:100%">Abrir la memoria</button></div>
-<div class="legal"><div class="biglogo"></div><b>Vigía 1.4.3</b><p class="dim" style="margin-top:4px">© 2026 Fabian<br>Todos los derechos reservados</p></div></section>
+<div class="legal"><div class="biglogo"></div><b>Vigía 1.5</b><p class="dim" style="margin-top:4px">© 2026 Fabian<br>Todos los derechos reservados</p></div></section>
 <section id="v-setup" hidden><h1 id="ititle"></h1><div class="card"><p id="itext"></p><button class="main" id="install" style="width:100%"></button><pre id="ilog" hidden></pre></div><button id="later">Mis servidores</button></section>
 <section id="v-resumen" hidden>
 <div class="card"><div class="split"><div><h2>Velocidad total ahora</h2><div class="big" id="speed"></div></div></div><svg class="chart" id="line" role="img" aria-label="Velocidad en los últimos minutos"></svg></div>
@@ -75,11 +75,12 @@
 <p class="dim" style="margin-top:12px">Quitar borra el servidor de tu perfil, pero sigue encendido y cobrando hasta que lo destruyas en tu proveedor.</p></div></section>
 </main>
 <div id="msg" role="status" hidden></div>
-<nav aria-label="Secciones" hidden><div id="tabs"></div><button id="plus" data-go="mas" aria-label="Anotar o hacer algo"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></nav>
+<nav aria-label="Secciones" hidden><div id="tabs"></div></nav>
 <script src="web.js"></script>
 <script src="app.js"></script>
 <script src="qr.js"></script>
 <script src="words.js"></script>
 <script src="home.js"></script>
 <script src="live.js"></script>
+<script src="vivo.js"></script>
 </body></html>

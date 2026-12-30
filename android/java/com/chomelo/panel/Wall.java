@@ -57,7 +57,7 @@ public class Wall extends WallpaperService {
             try {
                 canvas = holder.lockHardwareCanvas();
                 if (canvas != null) {
-                    scene.draw(canvas, canvas.getWidth(), canvas.getHeight(), SceneView.now(),
+                    scene.draw(canvas, canvas.getWidth(), canvas.getHeight(), now(),
                             now % 3_600_000 / 1000.0, .66f);
                 }
             } catch (IllegalStateException ignored) {
@@ -73,5 +73,10 @@ public class Wall extends WallpaperService {
             clock.removeCallbacks(next);
             super.onDestroy();
         }
+    }
+
+    private static float now() {
+        java.time.LocalTime t = java.time.LocalTime.now();
+        return t.getHour() + t.getMinute() / 60f;
     }
 }

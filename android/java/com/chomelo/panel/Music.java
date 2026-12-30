@@ -33,7 +33,7 @@ final class Music {
         JSONObject out = new JSONObject(spotify.song().toString());
         out.put("here", here).put("playing", here || out.optBoolean("playing")).put("known", out.optBoolean("playing"))
                 .put("linked", spotify.linked()).put("expired", spotify.expired())
-                .put("client", !spotify.client().isEmpty()).put("problem", spotify.problem());
+                .put("saves", spotify.saves()).put("client", !spotify.client().isEmpty()).put("problem", spotify.problem());
         if (spotify.stale() && !asking) {
             asking = true;
             WORK.execute(() -> {

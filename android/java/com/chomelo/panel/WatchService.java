@@ -139,6 +139,7 @@ public class WatchService extends Service {
                 .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false);
         if (follow) {
             builder.addAction(action("Pausar o seguir", order("toggle")));
+            if (Phone.get(this).local.hasTv()) builder.addAction(action("Silenciar el TV", BootReceiver.tv(this, "mute")));
             builder.addAction(action(on ? "Ya terminé" : "Voy a jugar", open(this, on ? "terminar" : "jugar", 22)));
         }
         return builder.build();
@@ -210,6 +211,14 @@ public class WatchService extends Service {
 
     /** Un vistazo con sus reglas y avisos. También lo usa la revisión de cada 15 minutos. */
     static void look(Context context, Phone phone) throws Exception {
+        // La canción se anota para «Tu día» y la banda sonora de cada partida.
+        if (phone.spotify.linked() && phone.spotify.stale()) {
+            try {
+                phone.spotify.look();
+            } catch (Exception ignored) {
+                // sin Spotify, lo demás sigue
+            }
+        }
         Acts.run(context, phone.local.step(Music.playing(context)));
         for (Home.Notice notice : phone.home.notices(Local.now())) Notices.house(context, notice);
         try {

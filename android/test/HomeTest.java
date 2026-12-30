@@ -293,6 +293,38 @@ public class HomeTest {
         check(h.spot(at(3, 10, 5))[1].equals("final") && h.spot(at(3, 12, 0)) == null, "dónde quedé en el juego de ahora");
         byte[] dns = new byte[]{0, 0, (byte) 132, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, '5', 0, 0, 12, 0, 1, 0, 0, 0, 9, 0, 12, 4, 't', 'e', 'l', 'e', 5, 'l', 'o', 'c', 'a', 'l', 0};
         check(Lan.pointer(dns).equals("tele"), "nombre por mDNS");
+        Home v = fresh();
+        id = v.addConsole("ps4", "PS4", "", at(1, 18, 0));
+        for (long z = at(1, 18, 0); z <= at(1, 19, 0); z += 5) v.observe(id, on("FIFA").put("title", "CUSA12345"), z);
+        check(v.view(at(1, 19, 0)).getJSONArray("sessions").length() == 1 && v.view(1).getJSONObject("titles").getString("FIFA").equals("CUSA12345"), "mirar cada 5 segundos no parte la partida y guarda el código del juego");
+        v.tv("com.netflix.ninja", 12, at(1, 18, 0));
+        v.tv("com.netflix.ninja", 14, at(1, 18, 5));
+        v.tv("com.google.android.youtube.tv", 14, at(1, 18, 9));
+        v.tv("com.google.android.youtube.tv", 15, at(1, 23, 0));
+        JSONArray tape = v.view(1).getJSONArray("tv");
+        check(tape.length() == 3 && tape.getJSONArray(0).getLong(1) - tape.getJSONArray(0).getLong(0) == 300 && tape.getJSONArray(0).getInt(3) == 14
+                && tape.getJSONArray(1).getLong(0) == at(1, 18, 5) && tape.getJSONArray(2).getLong(0) == at(1, 23, 0), "tramos del televisor: " + tape);
+        JSONObject song = new JSONObject().put("uri", "spotify:track:a").put("title", "Una").put("artist", "Ana").put("cover", "");
+        v.song(song, 60, at(1, 18, 10));
+        v.song(song, 120, at(1, 18, 11));
+        v.song(new JSONObject(song.toString()).put("uri", "spotify:track:b"), 900, at(1, 18, 13));
+        JSONArray songs = v.view(1).getJSONArray("songs");
+        check(songs.length() == 2 && songs.getJSONObject(0).getLong("s") == at(1, 18, 9) && songs.getJSONObject(0).getLong("e") == at(1, 18, 11)
+                && songs.getJSONObject(1).getLong("s") == at(1, 18, 11), "tramos de canciones sin pisarse: " + songs);
+        JSONObject live = v.now(at(1, 19, 0));
+        check(live.getJSONObject("songs").getInt("count") == 2 && live.getJSONObject("tv").getJSONArray("tail").length() == 3 && !live.has("pings"), "lo que cambia en vivo, sin mandar todo");
+        int before = v.view(1).getJSONArray("pings").length();
+        for (int i = 0; i < 90; i += 2) v.pulse(20, at(1, 19, 0) + i);
+        check(v.view(1).getJSONArray("pings").length() - before == 2, "el ping en vivo se guarda una vez por minuto");
+        v.router(new JSONObject("{\"ports\":[{\"name\":\"LAN1\",\"up\":true,\"mbps\":1000}]}"), at(1, 19, 0));
+        v.router(new JSONObject("{\"ports\":[{\"name\":\"LAN1\",\"up\":true,\"mbps\":100}]}"), at(1, 19, 5));
+        v.router(new JSONObject("{\"ports\":[{\"name\":\"LAN1\",\"up\":true,\"mbps\":100}]}"), at(1, 23, 0));
+        check(v.view(1).getJSONArray("cable").length() == 2 && titles(v.notices(at(1, 19, 6))).contains("El cable de la consola va a 100 Mbps"), "historial del cable, solo con la consola encendida");
+        v.set("covers", new JSONArray("[{\"game\":\"FIFA\",\"key\":\"title:CUSA12345\"}]"));
+        v.forget();
+        check(v.view(1).getJSONArray("songs").length() == 0 && v.view(1).getJSONObject("lists").has("covers"), "olvidar borra lo visto y deja las carátulas");
+        JSONObject psn = new JSONObject("{\"countries\":[{\"countryCode\":\"CO\",\"status\":[],\"services\":[{\"serviceName\":\"Juego en línea\",\"status\":[{}]},{\"serviceName\":\"Tienda\",\"status\":[]}]},{\"countryCode\":\"MX\",\"services\":[]}]}");
+        check(Lan.notice(psn, "CO").equals("Juego en línea") && Lan.notice(psn, "mx").isEmpty(), "avisos de PlayStation por país");
         java.lang.System.exit(System.exitCode);
     }
 }

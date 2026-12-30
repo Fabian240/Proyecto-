@@ -81,6 +81,9 @@ public class SpotifyTest {
                 else out = "{'is_playing':true,'progress_ms':170000,'device':{'name':'PS4'},'item':{'name':'Tema <b>','duration_ms':175000,'artists':[{'name':'Ana'},{'name':'Luis'}],"
                         + "'external_urls':{'spotify':'https://open.spotify.com/track/x'},'album':{'images':[{'url':'" + base + "/grande.jpg','width':640},{'url':'" + base + "/cover.jpg','width':300},{'url':'" + base + "/mini.jpg','width':64}]}}}";
             } else if (path.endsWith("/devices")) out = "{'devices':[{'id':'t v','name':'PS4','type':'GameConsole','is_active':true},{'id':'cel 1','name':'Pova','type':'Smartphone','is_active':false},{'id':null,'name':'x','type':'TV'}]}";
+            else if (path.endsWith("/me/player/queue")) out = "{'queue':[{'name':'Una','uri':'spotify:track:aaaaaaaaaaaa','artists':[{'name':'Ana'}],'album':{'images':[]}},{'name':'Una','uri':'spotify:track:aaaaaaaaaaaa'},{'name':'Dos','uri':'spotify:track:bbbbbbbbbbbb'}]}";
+            else if (path.startsWith("/v1/search")) out = "{'artists':{'items':[{'name':'Ana','uri':'spotify:artist:aaaaaaaaaaaa','images':[]}]},'tracks':{'items':[null,{'name':'Dos','uri':'spotify:track:bbbbbbbbbbbb'}]}}";
+            else if (x.getRequestMethod().equals("POST") && path.endsWith("/me/playlists")) out = "{'id':'nueva1','external_urls':{'spotify':'https://open.spotify.com/playlist/nueva1'}}";
             else if (path.contains("/me/playlists")) out = "{'items':[{'name':'Para jugar','uri':'spotify:playlist:0123456789abcdef'},null]}";
             else code = 204;
             byte[] bytes = (out.startsWith("{") ? out.replace('\'', '"') : out).getBytes(StandardCharsets.UTF_8);
@@ -139,6 +142,20 @@ public class SpotifyTest {
         s.start("https://open.spotify.com/intl-es/playlist/0123456789abcdef?si=1");
         check(asked.get(asked.size() - 1).contains("spotify:playlist:0123456789abcdef"), "pone una playlist");
         check(fails(s, "start", "https://malo.com/playlist/0123456789abcdef").startsWith("form"), "enlace que no es de Spotify");
+        check(s.queue().length() == 2 && s.queue().getJSONObject(0).getString("artist").equals("Ana"), "lo que sigue, sin repetir");
+        JSONObject found = s.search("ana");
+        check(found.getJSONArray("artists").length() == 1 && found.getJSONArray("tracks").getJSONObject(0).getString("title").equals("Dos"), "buscar");
+        s.run("later", "spotify:track:bbbbbbbbbbbb");
+        check(asked.get(asked.size() - 1).startsWith("POST /v1/me/player/queue?uri=spotify"), "a la cola");
+        s.start("spotify:track:bbbbbbbbbbbb");
+        check(asked.get(asked.size() - 1).contains("uris"), "pone una canción");
+        String wish = "{\"name\":\"Uncharted 4\",\"uris\":[\"spotify:track:aaaaaaaaaaaa\",\"malo\"]}";
+        boolean allowed = s.saves();
+        disk[0] = new JSONObject(disk[0]).put("scope", "user-read-playback-state").toString();
+        check(allowed ? fails(new Spotify(safe, ""), "keep", wish).startsWith("scope") : fails(s, "keep", wish).startsWith("scope"), "sin el permiso nuevo pide conectar otra vez");
+        disk[0] = new JSONObject(disk[0]).put("scope", "playlist-modify-private user-read-playback-state").toString();
+        check(new Spotify(safe, "").run("keep", wish).equals("https://open.spotify.com/playlist/nueva1") && asked.get(asked.size() - 1).startsWith("POST /v1/playlists/nueva1/items")
+                && !asked.get(asked.size() - 1).contains("malo"), "guarda la banda sonora como playlist");
         mode = "dormido";
         s.start(null);
         check(asked.get(asked.size() - 1).startsWith("PUT /v1/me/player/play?device_id=cel+1"), "sin aparato activo usa este teléfono");

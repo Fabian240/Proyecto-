@@ -35,12 +35,9 @@ public class AlarmActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         getWindow().setStatusBarColor(0);
-        getWindow().setNavigationBarColor(0xFF120E17);
+        getWindow().setNavigationBarColor(0xFF0C0D0F);
         FrameLayout page = new FrameLayout(this);
-        SceneView scene = new SceneView(this);
-        scene.hour(6.3f);
-        scene.horizon(.6f);
-        page.addView(scene);
+        page.setBackgroundColor(0xFF0C0D0F);
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setPadding(dp(26), dp(64), dp(26), dp(36));
@@ -48,17 +45,17 @@ public class AlarmActivity extends Activity {
         time.setFormat12Hour("h:mm");
         time.setFormat24Hour("H:mm");
         time.setTextSize(88);
-        time.setTextColor(0xFFF6EFE9);
+        time.setTextColor(0xFFF3F4F6);
         time.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         column.addView(time);
         TextView hello = new TextView(this);
-        hello.setText("Buenos días. Ya amaneció en la torre.");
+        hello.setText("Buenos días. Es hora de levantarse.");
         hello.setTextSize(20);
-        hello.setTextColor(0xFFF6EFE9);
+        hello.setTextColor(0xFFF3F4F6);
         column.addView(hello);
         column.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
-        column.addView(button("5 minutos más", Alarm.LATER, 0xFF2F2637, 0xFFF6EFE9));
-        column.addView(button("Ya desperté", Alarm.STOP, 0xFFFFB473, 0xFF1C1013));
+        column.addView(button("5 minutos más", Alarm.LATER, 0xFF24272C, 0xFFF3F4F6));
+        column.addView(button("Ya desperté", Alarm.STOP, 0xFFF3F4F6, 0xFF0C0D0F));
         page.addView(column);
         setContentView(page);
         watch();
@@ -81,7 +78,7 @@ public class AlarmActivity extends Activity {
         b.setGravity(Gravity.CENTER);
         android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
         shape.setColor(back);
-        shape.setCornerRadius(dp(29));
+        shape.setCornerRadius(dp(12));
         b.setBackground(shape);
         b.setStateListAnimator(null);
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(58));
