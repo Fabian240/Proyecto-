@@ -159,4 +159,6 @@ function pageChanged(k){if(k===onPage)return;const old=onPage;onPage=k;if(old===
  if(old==='luces'||old==='noche')deaf();if(old==='radar')radarStop();if(old==='caja')boxClose();if(old==='codigo')paperCode='';if(old==='reflejos'){clearTimeout(reactT);react={s:'',t:0,all:[]}}if(old==='adivina'){clearInterval(guessT);guessG=null}if(old==='copiloto')lastStuck='';if(old==='errores')faultQ='';
  if(/^(grafica|copiloto|tablero)$/.test(old)&&k!=='tablero')N.awake?.(false);if(/^(grafica|copiloto)$/.test(k))N.awake?.(true);micNote=''}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(onPage==='grafica'){keepNet();netFrom=nowS()}deaf();radarStop()}else if(/^(luces|noche|radar)$/.test(onPage))drawPage(true)});
-if(H)window.onView();
+
+// Va al final del último archivo: el teléfono contesta tan rápido que antes faltaría algo por cargar.
+start().catch(e=>say(e.message));

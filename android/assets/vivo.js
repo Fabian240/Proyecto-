@@ -284,4 +284,3 @@ const answers=q=>q.length<2?[]:[...topSongs(0).slice(0,300).map(s=>[s.t+' '+s.a+
 
 document.documentElement.dataset.theme=(t=>t==='auto'?(dark.matches?'dark':'light'):t||'dark')(mem.get('theme'));
 if(location.hash)history.replaceState(null,'','#');
-start().catch(e=>say(e.message));
