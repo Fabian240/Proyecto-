@@ -59,7 +59,7 @@ verde música, morado internet; el rojo marca fallas y siempre lleva texto.
   se guardan en el repositorio; la persona puede escoger otra o poner su foto.
 - **En vivo** con la app abierta: el TV avisa al instante; consola cada 5 segundos, ping cada 2 y Spotify según su límite.
 - **Tu día:** qué pasaba en la casa a cada hora, con lo que Vigía alcanzó a anotar.
-- **Control:** panel táctil, volumen, dictado, apps más usadas, apagado con temporizador, botones de volumen del
+- **Control:** flechas que siguen al dejarlas pulsadas (o panel para deslizar), volumen, dictado, apps más usadas, apagado con temporizador, botones de volumen del
   teléfono, widget y botón de silencio en la notificación. Un buscador encuentra la entrada de la PS4.
 - **Fotos y videos al TV** por Google Cast: el teléfono entrega el archivo solo a ese TV, dentro del wifi.
 - **Internet:** arreglo del cable paso a paso, historial del cable, tiempo de una descarga, prueba de conexiones y
