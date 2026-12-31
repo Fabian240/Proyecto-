@@ -93,7 +93,7 @@ const CUT={router:['Se reinició el router','Se apagó, se fue la luz o alguien 
 const when=t=>new Date(t*1000).toLocaleString('es-CO',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
 /** Un puerto lento solo importa con la consola encendida: en reposo es normal. */
 const slowPort=r=>{const p=r.ports.filter(x=>x.up),c=H.consoles.find(x=>isOn(x)&&Math.abs(x.seen-r.at)<600);return c&&p.length===1&&p[0].mbps<=100?[c,p[0]]:null};
-let reading='',live=null,liveWhy='';
+let reading='',live=null,liveWhy='',flow=[];
 const mbit=n=>n<.05?'0':num(n,n<10?1:0);
 const liveBox=()=>{if(!live)return `${liveWhy?`<p class="dim">${esc(liveWhy)}</p>`:'<p class="dim">Cuánto está bajando y subiendo el cable en este momento.</p>'}${btn('live','Ver consumo en vivo')}`;
  const used=live.ports.filter(p=>p.got>0||p.down>0||p.up>0),up=(H.router?.ports||[]).filter(p=>p.up),on=H.consoles.filter(isOn),who=p=>on.length===1&&up.length===1&&up[0].name.replace(' ','')===p.name?` · ${esc(on[0].name)}`:'';
@@ -101,7 +101,7 @@ const liveBox=()=>{if(!live)return `${liveWhy?`<p class="dim">${esc(liveWhy)}</p
 const paintLive=()=>{const e=$('live');if(e)e.innerHTML=liveBox();if(view!=='router')paint()};
 DO.live=()=>{if(!modes().wifi)return say('Conéctate al wifi de tu casa');live={ports:[],note:'Abriendo tu router...'};liveWhy='';trouble=false;window.Native.routerLive(true);drawPage(true)};
 DO.livestop=()=>{live=null;window.Native.routerLive(false);paintLive()};
-window.onTraffic=p=>{if(!live)return;if(!['router','internet','tablero'].includes(view))return DO.livestop();if(p.length){live.ports=p;live.hist=[...(live.hist||[]),Math.max(...p.map(x=>x.down))].slice(-60);live.at=nowS()}else if(!live.ports.length)live.note='Contando. El primer dato tarda unos segundos...';paintLive()};
+window.onTraffic=p=>{if(!live)return;if(!['router','internet','tablero','grafica','copiloto'].includes(view))return DO.livestop();if(p.length){live.ports=p;live.hist=[...(live.hist||[]),Math.max(...p.map(x=>x.down))].slice(-60);live.at=nowS();flow.push([nowS(),Object.fromEntries(p.map(x=>[x.name,x.down]))]);if(flow.length>400)flow.shift()}else if(!live.ports.length)live.note='Contando. El primer dato tarda unos segundos...';paintLive()};
 PAGES.router={tab:'internet',title:'Mi router',draw(){const r=H.router,m=modes(),slow=r&&slowPort(r),age=r?nowS()-r.at:0,f=H.fiber.at(-1);
  return `<h1>Mi router</h1>${r?`<p class="dim nomargin">Internet sin cortes</p><div class="big huge">${mins(((r.net??r.up)+age*(age<3600))/60)}</div><p class="dim">Leído ${ago(r.at)}</p>`:'<p class="dim">Vigía lee tu router por detrás, sin que tengas que ver su página. Solo mira: no cambia nada.</p>'}
  ${!m.router||m.refused?`<form class="card f" data-form="router"><label>Contraseña del router<input name="password" type="password" autocomplete="off" autocapitalize="none" maxlength="64"></label><small>${m.refused?'El router no aceptó la que tenías guardada. Escríbela otra vez.':'Está en la etiqueta, en «Datos de acceso al equipo». La escribes una sola vez y queda cifrada en este celular.'}</small><button class="main">Guardar y leer</button></form>`:`<button class="main wide" data-do="router"${reading?' disabled':''}>${reading?esc(reading):'Leer ahora'}</button>`}

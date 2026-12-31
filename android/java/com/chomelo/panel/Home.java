@@ -25,7 +25,7 @@ final class Home {
 
     static final List<String> LISTS = Arrays.asList("games", "notes", "dates", "costs", "prefs",
             "spots", "todos", "bills", "orders", "friends", "plays", "rules", "wish", "capsules", "goals",
-            "places", "inbox", "covers", "album");
+            "places", "inbox", "covers", "album", "stuck", "nets");
     static final List<String> TYPES = Arrays.asList("ps4", "ps5", "xone", "xseries", "x360", "switch");
     private static final int GAP = 40 * 60;      // dos vistazos seguidos son la misma partida
     private static final int PAD_LIFE = 300;     // minutos, hasta aprender la duración real

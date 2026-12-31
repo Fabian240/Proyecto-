@@ -37,6 +37,8 @@ function jot(text,now=new Date()){text=text.replace(/\s+/g,' ').trim();const p=p
 
 /** Órdenes que se pueden decir. Devuelve [acción, argumento] o null. */
 function order(text,now=new Date()){const p=plain(text).replace(/[.,;]+$/,'').replace(/^(?:oye |hola )?vigia[, ]+/,''),tv=/\b(tele|television|televisor|tv)\b/.test(p);let m;
+ if(/\bse (?:trabo|pego|congelo)\b/.test(p))return ['stuck'];
+ if(m=/\b((?:ce|nw|ws|wv|su|np|e)[- ]?\d{5}[- ]?\d|e[- ]?8\d{6}[a-z0-9])\b/.exec(p))return ['error',m[1].toUpperCase()];
  if(/^(voy a jugar|vamos a jugar|a jugar|quiero jugar)$/.test(p))return ['play'];
  if(/\b(ya termine|termine de jugar|deje de jugar)\b/.test(p))return ['finish'];
  if(/\b(me voy a dormir|a dormir|buenas noches)\b/.test(p))return ['sleep'];

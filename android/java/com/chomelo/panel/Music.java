@@ -33,7 +33,7 @@ final class Music {
         JSONObject out = new JSONObject(spotify.song().toString());
         out.put("here", here).put("playing", here || out.optBoolean("playing")).put("known", out.optBoolean("playing"))
                 .put("linked", spotify.linked()).put("expired", spotify.expired())
-                .put("saves", spotify.saves()).put("client", !spotify.client().isEmpty()).put("problem", spotify.problem());
+                .put("saves", spotify.saves()).put("likes", spotify.likes()).put("client", !spotify.client().isEmpty()).put("problem", spotify.problem());
         if (spotify.stale() && !asking) {
             asking = true;
             WORK.execute(() -> {
@@ -55,6 +55,20 @@ final class Music {
         boolean here = playing(context);
         if (what.equals("toggle")) what = here || spotify.song().optBoolean("playing") ? "pause" : "play";
         boolean own = what.equals("louder") || what.equals("quieter") || what.equals("low");
+        JSONObject song = spotify.song();
+        if (own && !here && spotify.linked() && song.optBoolean("playing") && !song.optString("deviceType").equals("Smartphone")) {
+            // Suena en otro aparato: se mueve el volumen de allá, no el de este teléfono.
+            int now = song.optInt("volume", -1);
+            int to = what.equals("louder") ? now + 10 : what.equals("low") ? now / 2 : now - 10;
+            if (song.optBoolean("loud")) WORK.execute(() -> {
+                try {
+                    spotify.volume(String.valueOf(to));
+                } catch (Exception ignored) {
+                    // ese aparato no dejó
+                }
+            });
+            return;
+        }
         if (own || !spotify.linked() || here && !what.equals("play")) {
             here(context, what);
             try {

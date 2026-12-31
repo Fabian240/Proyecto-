@@ -20,6 +20,17 @@ final class Copies {
         write(context);
     }
 
+    /** Tras cambiar la contraseña del perfil: sin esto, la copia de cada día fallaría. */
+    static void password(Context context, String fresh) throws Exception {
+        String text = vault(context).load();
+        if (text != null) set(context, new JSONObject(text).getString("uri"), fresh);
+    }
+
+    /** Copia ya, si está encendida: para que un código nuevo quede también en el archivo. */
+    static void refresh(Context context) throws Exception {
+        if (last(context) != -1) write(context);
+    }
+
     static void forget(Context context) {
         context.getSharedPreferences("copies", Context.MODE_PRIVATE).edit().clear().apply();
     }

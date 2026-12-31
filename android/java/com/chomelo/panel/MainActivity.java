@@ -10,6 +10,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -54,6 +55,7 @@ public class MainActivity extends Activity {
     private static final int COPY = 4;
     private static final int PICTURE = 5;
     private static final int SEND = 6;
+    private static final int MIC = 7;
     /** Lo que se consulta a cada momento: no hace falta repintar los widgets cada vez. */
     private static final String QUIET = "home:(live|pulse|tv|home|playstation)";
 
@@ -63,6 +65,8 @@ public class MainActivity extends Activity {
     private final ExecutorService beat = Executors.newFixedThreadPool(2);
     private final ExecutorService tv = Executors.newSingleThreadExecutor();
     private final ExecutorService art = Executors.newFixedThreadPool(3);
+    private final Ear ear = new Ear();
+    private int micFor; // quién espera el permiso del micrófono
     private boolean keys; // los botones de volumen mueven el TV
     private Uri shared; // la foto o el video que llegó por «Compartir»
     private WebView web;
@@ -172,7 +176,27 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        hush();
         left = SystemClock.elapsedRealtime();
+    }
+
+    /** Deja de escuchar. La pantalla vuelve a pedirlo si sigue abierta. */
+    private void hush() {
+        ear.stop();
+        js("window.onHush&&onHush()");
+    }
+
+    private void listenRoom(int id) {
+        try {
+            ear.start((level, tones) -> {
+                StringBuilder all = new StringBuilder();
+                for (int t : tones) all.append(all.length() == 0 ? "" : ",").append(t);
+                runOnUiThread(() -> js("window.onMic&&onMic(" + level + ",[" + all + "])"));
+            });
+            answer(id, result(JSONObject.NULL));
+        } catch (Ssh.Failure e) {
+            answer(id, error(e.code, e.getMessage()));
+        }
     }
 
     @Override
@@ -333,6 +357,11 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
+        if (code == MIC) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) listenRoom(micFor);
+            else answer(micFor, error("mic", "Sin permiso del micrófono no puedo oír el cuarto. Se activa en los ajustes de la app."));
+            return;
+        }
         web.evaluateJavascript("onNotify(" + canNotify() + ")", null);
     }
 
@@ -516,6 +545,15 @@ public class MainActivity extends Activity {
                     if (op.equals("home:set")) Alarm.plan(MainActivity.this);
                     if (op.equals("home:addConsole")) WatchService.resume(MainActivity.this);
                 }
+                if (op.matches("password|rescue|paper") && text.contains("\"ok\":true")) {
+                    try {
+                        JSONObject q = new JSONObject(args);
+                        if (op.equals("paper")) Copies.refresh(MainActivity.this);
+                        else Copies.password(MainActivity.this, q.getString(op.equals("password") ? "new" : "password"));
+                    } catch (Exception ignored) {
+                        // la copia avisa por su cuenta si no se pudo
+                    }
+                }
                 if (op.equals("wipe")) {
                     AlertsJob.cancel(MainActivity.this);
                     Widgets.clear(MainActivity.this);
@@ -579,6 +617,37 @@ public class MainActivity extends Activity {
                 } else {
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     look(getPreferences(MODE_PRIVATE).getString("theme", "dark"));
+                }
+            });
+        }
+
+        /** Que la pantalla no se apague mientras se usa. */
+        @JavascriptInterface
+        public void awake(final boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else if (!board) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+
+        @JavascriptInterface
+        public void buzz(final int ms) {
+            getSystemService(android.os.Vibrator.class).vibrate(android.os.VibrationEffect.createOneShot(
+                    Math.max(10, Math.min(ms, 600)), android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+        }
+
+        /** Empieza o deja de oír qué tan duro suena el cuarto; los números llegan a onMic. */
+        @JavascriptInterface
+        public void mic(final int id, final boolean on) {
+            runOnUiThread(() -> {
+                if (!on) {
+                    ear.stop();
+                    answer(id, result(JSONObject.NULL));
+                } else if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    listenRoom(id);
+                } else {
+                    micFor = id;
+                    requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, MIC);
                 }
             });
         }
