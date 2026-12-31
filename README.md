@@ -57,7 +57,7 @@ verde música, morado internet; el rojo marca fallas y siempre lleva texto.
 
 - **Carátulas** de juegos, canciones y apps del TV. Se piden a su fuente oficial desde el teléfono y no
   se guardan en el repositorio; la persona puede escoger otra o poner su foto.
-- **En vivo** con la app abierta: el TV avisa al instante; consola cada 5 segundos, ping cada 2 y Spotify según su límite.
+- **En vivo** con la app abierta: el TV avisa al instante; consola cada 5 segundos, ping cada 2 y Spotify cada 4 con la música en pantalla.
 - **Tu día:** qué pasaba en la casa a cada hora, con lo que Vigía alcanzó a anotar.
 - **Control:** flechas que siguen al dejarlas pulsadas (o panel para deslizar), volumen, dictado, apps más usadas, apagado con temporizador, botones de volumen del
   teléfono, widget y botón de silencio en la notificación. Un buscador encuentra la entrada de la PS4.
@@ -68,6 +68,20 @@ verde música, morado internet; el rojo marca fallas y siempre lleva texto.
   guardarlas como playlist privada o compartirlas. Tu mes en carátulas.
 - **Spotify:** lo que sigue, buscar y pedir un artista. Guardar playlists pide conectar la cuenta otra vez.
 - **Preguntas** sobre los datos propios, como «¿Qué sonó ayer?». Son reglas, no inteligencia artificial.
+
+**Versión 1.5.2:**
+
+- **Spotify:** barra para adelantar, aleatorio, repetir, Me gusta, aparato donde suena y su volumen real (si el aparato
+  lo permite). Botones grandes para jugar, playlist por juego, una mezcla que dura lo que se quiere jugar y la banda sonora de
+  cada partida para repetirla en la PS4. Los Me gusta piden conectar la cuenta otra vez.
+- **Internet en vivo:** gráfica que se recorre con el dedo. La causa de un salto solo se dice si hay un dato que la apoye.
+  Mide desde el teléfono, por wifi, mientras la pantalla está abierta.
+- **Copiloto:** internet, música y capítulo de la partida. «¡Se trabó!» guarda los últimos dos minutos y sirve para el informe.
+- **Micrófono:** luces con la música y modo noche. Solo oye con esa pantalla abierta, saca números (nivel y tonos) y no graba
+  ni envía nada. El nivel es aproximado.
+- **Radar del wifi, reflejos, adivina la carátula y errores de la PS4.** Los códigos que no se pudieron confirmar lo dicen.
+- **Código de recuperación** en papel: pone otra contraseña en el teléfono o abre la copia en uno nuevo.
+  **Caja fuerte** para códigos de respaldo, IMEI y seriales; pide contraseña o huella y se cierra a los dos minutos.
 - **Tablero** al acostar el celular en Inicio.
 
 Con un servidor:
@@ -96,7 +110,7 @@ Usa la misma clave en cada versión: Android no deja actualizar una app firmada 
 
 | Archivo | Qué hace |
 |---|---|
-| `android/assets/` | Pantallas: `app.js` (perfil y servidores), `vivo.js` (pantallas principales), `home.js` y `live.js` (casa, listas y juegos), `web.js` (navegador) |
+| `android/assets/` | Pantallas: `app.js` (perfil y servidores), `vivo.js` (pantallas principales), `home.js` y `live.js` (casa, listas y juegos), `musica.js` (Spotify), `nuevas.js` (gráfica, copiloto, micrófono, juegos cortos y caja fuerte), `web.js` (navegador) |
 | `android/java/…/Home.java` | Memoria de la casa |
 | `panel.py` | Órdenes que la app envía al servidor |
 | `monitor.py` | Consumo y alertas |

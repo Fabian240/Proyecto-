@@ -23,6 +23,8 @@ final class Api {
     private Ssh ssh;
     private int current; // servidor al que está conectado ssh
     private volatile boolean unlocked;
+    private volatile long boxUntil; // hasta cuándo se puede ver la caja fuerte
+    private static final long BOX_MS = 2 * 60 * 1000;
     private Home home;
     private Local local;
 
@@ -79,6 +81,8 @@ final class Api {
             case "cloudopen": return cloudOpen(args);
             case "recover": return recover(args);
             case "recovered": return recovered(args);
+            case "rescue": return rescue(args.getString("code"), args.getString("password"));
+            case "restorecode": return restoreCode(args.getString("text"), args.getString("code"), args.getString("password"));
             default: break;
         }
         if (!unlocked) throw new Ssh.Failure("locked", "Vigía está bloqueada");
@@ -86,6 +90,12 @@ final class Api {
             case "lock": lock(); return JSONObject.NULL;
             case "password": return password(args.getString("old"), args.getString("new"));
             case "backup": return backup(args.getString("password"));
+            case "paper": return paper(args.getString("password"));
+            case "boxopen": verify(args.getString("password")); boxUntil = System.currentTimeMillis() + BOX_MS; return box();
+            case "box": return box();
+            case "boxsave": return boxSave(args);
+            case "boxdrop": return boxDrop(args.getString("id"));
+            case "boxclose": boxUntil = 0; return JSONObject.NULL;
             case "servers": return servers();
             case "add": return add(args);
             case "rename": return rename(args.getInt("id"), args.getString("name"));
@@ -143,6 +153,7 @@ final class Api {
                 .put("name", profile == null ? "" : profile.getString("name"))
                 .put("cloud", config.has("cloud") && !config.getJSONObject("cloud").optString("url").isEmpty())
                 .put("cloudServer", config.has("cloud") ? config.getJSONObject("cloud").getInt("server") : 0)
+                .put("paper", config.has("paper"))
                 .put("finger", config.optBoolean("finger"));
     }
 
@@ -173,25 +184,30 @@ final class Api {
         return session();
     }
 
+    private static void turn(JSONObject config) throws Ssh.Failure {
+        long wait = Math.min(config.optLong("until") - System.currentTimeMillis(), 3600000L);
+        if (wait > 0) {
+            throw new Ssh.Failure("wait", "Demasiados intentos. Espera " + (wait / 1000 + 1) + " segundos.");
+        }
+    }
+
+    private Ssh.Failure missed(JSONObject config, String why) throws Exception {
+        int fails = config.optInt("fails") + 1;
+        config.put("fails", fails);
+        if (fails >= 5) {
+            config.put("until", System.currentTimeMillis() + Math.min(3600000L, 30000L << Math.min(fails - 5, 7)));
+        }
+        store.save(config.toString());
+        return new Ssh.Failure("password", why);
+    }
+
     /** Tras cinco fallos hay que esperar, cada vez más. */
     private JSONObject verify(String password) throws Exception {
         JSONObject config = config();
         JSONObject profile = config.optJSONObject("profile");
         if (profile == null) throw new Ssh.Failure("new", "Todavía no hay perfil");
-        long now = System.currentTimeMillis();
-        long wait = Math.min(config.optLong("until") - now, 3600000L);
-        if (wait > 0) {
-            throw new Ssh.Failure("wait", "Demasiados intentos. Espera " + (wait / 1000 + 1) + " segundos.");
-        }
-        if (!Secrets.matches(password, profile)) {
-            int fails = config.optInt("fails") + 1;
-            config.put("fails", fails);
-            if (fails >= 5) {
-                config.put("until", now + Math.min(3600000L, 30000L << Math.min(fails - 5, 7)));
-            }
-            store.save(config.toString());
-            throw new Ssh.Failure("password", "Contraseña incorrecta");
-        }
+        turn(config);
+        if (!Secrets.matches(password, profile)) throw missed(config, "Contraseña incorrecta");
         if (config.optInt("fails") > 0) {
             config.remove("fails");
             config.remove("until");
@@ -204,7 +220,11 @@ final class Api {
     synchronized void fingerprint(boolean enable) throws Exception {
         JSONObject config = config();
         if (enable && unlocked) store.save(config.put("finger", true).toString());
-        else if (config.optBoolean("finger")) unlocked = true;
+        else if (config.optBoolean("finger")) {
+            // Con la app ya abierta, la huella es para ver la caja fuerte.
+            if (unlocked) boxUntil = System.currentTimeMillis() + BOX_MS;
+            unlocked = true;
+        }
     }
 
     synchronized void forgetFingerprint() throws Exception {
@@ -214,6 +234,7 @@ final class Api {
     /** Sin esperar turno, para no frenar la pantalla. */
     void lock() {
         unlocked = false;
+        boxUntil = 0;
     }
 
     /** Para las revisiones en segundo plano, que no muestran nada del perfil. */
@@ -231,7 +252,106 @@ final class Api {
     }
 
     private String backup(String password) throws Exception {
-        return Secrets.encrypt(contents(verify(password)), password);
+        JSONObject config = verify(password);
+        JSONObject file = new JSONObject(Secrets.encrypt(contents(config), password));
+        JSONObject paper = config.optJSONObject("paper");
+        if (paper != null) {
+            // La contraseña de esta copia, guardada bajo el código de papel.
+            file.put("rescue", new JSONObject().put("byCode", paper.getString("byCode"))
+                    .put("password", Secrets.encrypt(password, paper.getString("key"))));
+        }
+        return file.toString();
+    }
+
+    // ---------- Código de recuperación ----------
+
+    /** Hace un código nuevo, que se muestra una sola vez. El anterior deja de servir en este teléfono. */
+    private JSONObject paper(String password) throws Exception {
+        JSONObject config = verify(password);
+        String code = Cloud.paper();
+        String key = Cloud.paper() + Cloud.paper();
+        config.put("paper", Secrets.hash(Cloud.clean(code)).put("key", key).put("byCode", Secrets.encrypt(key, Cloud.clean(code))));
+        store.save(config.toString());
+        return new JSONObject().put("code", code);
+    }
+
+    private static String code(String text) throws Ssh.Failure {
+        String code = Cloud.clean(text);
+        if (code.length() != 20) throw new Ssh.Failure("form", "El código tiene 20 letras y números");
+        return code;
+    }
+
+    /** En este teléfono: el código deja poner otra contraseña. */
+    private JSONObject rescue(String text, String password) throws Exception {
+        JSONObject config = config();
+        JSONObject paper = config.optJSONObject("paper");
+        if (!config.has("profile") || paper == null) throw new Ssh.Failure("form", "Este perfil no tiene código de recuperación");
+        strong(password);
+        String code = code(text);
+        turn(config);
+        if (!Secrets.matches(code, paper)) throw missed(config, "Ese código no es correcto");
+        config.put("profile", profile(config.getJSONObject("profile").getString("name"), password));
+        config.remove("fails");
+        config.remove("until");
+        if (config.has("cloud")) {
+            Cloud.seal(config.getJSONObject("cloud"), password);
+            config.getJSONObject("cloud").put("dirty", true);
+        }
+        store.save(config.toString());
+        unlocked = true;
+        return session();
+    }
+
+    /** En un teléfono nuevo: el código abre una copia sin saber su contraseña. */
+    private JSONObject restoreCode(String text, String typed, String password) throws Exception {
+        if (config().has("profile")) throw new Ssh.Failure("locked", "Ya hay un perfil en este teléfono");
+        strong(password);
+        String code = code(typed);
+        JSONObject rescue;
+        try {
+            rescue = new JSONObject(text).optJSONObject("rescue");
+        } catch (JSONException e) {
+            throw new Ssh.Failure("backup", "Ese archivo no es una copia de Vigía");
+        }
+        if (rescue == null) throw new Ssh.Failure("backup", "Esta copia se guardó antes de crear el código. Se abre con su contraseña.");
+        String key;
+        try {
+            key = Secrets.decrypt(rescue.getString("byCode"), code);
+        } catch (Ssh.Failure e) {
+            throw new Ssh.Failure("backup", "El código no es el de esta copia");
+        }
+        return load(new JSONObject(Secrets.decrypt(text, Secrets.decrypt(rescue.getString("password"), key))), password);
+    }
+
+    // ---------- Caja fuerte ----------
+
+    private JSONArray box() throws Exception {
+        if (System.currentTimeMillis() > boxUntil) throw new Ssh.Failure("box", "La caja fuerte está cerrada");
+        boxUntil = System.currentTimeMillis() + BOX_MS;
+        JSONArray all = config().optJSONArray("box");
+        return all == null ? new JSONArray() : all;
+    }
+
+    private JSONArray boxSave(JSONObject item) throws Exception {
+        JSONArray all = box();
+        String name = item.getString("name").trim();
+        String secret = item.getString("secret").trim();
+        if (name.isEmpty() || name.length() > 60) throw new Ssh.Failure("form", "Escribe un nombre");
+        if (secret.isEmpty() || secret.length() > 2000) throw new Ssh.Failure("form", "Escribe lo que quieres guardar");
+        if (all.length() >= 200) throw new Ssh.Failure("form", "La caja está llena");
+        JSONArray next = new JSONArray().put(new JSONObject().put("id", Cloud.paper()).put("name", name)
+                .put("secret", secret).put("at", System.currentTimeMillis() / 1000));
+        for (int i = 0; i < all.length(); i++) next.put(all.get(i));
+        store.save(config().put("box", next).toString());
+        return next;
+    }
+
+    private JSONArray boxDrop(String id) throws Exception {
+        JSONArray all = box();
+        JSONArray next = new JSONArray();
+        for (int i = 0; i < all.length(); i++) if (!all.getJSONObject(i).getString("id").equals(id)) next.put(all.get(i));
+        store.save(config().put("box", next).toString());
+        return next;
     }
 
     /** Todo lo que se lleva una copia: servidores y lo de la casa. */
@@ -245,6 +365,7 @@ final class Api {
             for (String k : new String[]{"server", "key", "byCode", "url"}) copy.put(k, cloud.opt(k));
             all.put("cloud", copy);
         }
+        for (String k : new String[]{"paper", "box"}) if (config.has(k)) all.put(k, config.get(k));
         if (home != null) all.put("home", new JSONObject(home.export()));
         return all.toString();
     }

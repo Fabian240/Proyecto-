@@ -14,10 +14,10 @@
 <label>Contraseña<input id="npass" type="password" autocomplete="new-password" placeholder="8 caracteres o más"></label>
 <label>Repite la contraseña<input id="npass2" type="password" autocomplete="new-password"></label>
 <button class="main">Crear perfil</button></form>
-<p class="err" id="nerr" role="alert" hidden></p><p class="dim mt">Si la olvidas, solo podrás recuperarla con una copia o con tu nube.</p>
+<p class="err" id="nerr" role="alert" hidden></p><p class="dim mt">Si la olvidas, la recuperas con un código en papel, que se crea en Perfil, o con tu nube.</p>
 <p class="mid"><button class="link" id="goimport">Abrir una copia de seguridad</button><br><button class="link" id="gocloud">Entrar con mi nube</button></p></section>
 <section id="v-import" class="gate" hidden><div class="biglogo"></div><h1>Tu copia</h1><p class="dim" id="iname"></p>
-<form id="import" class="f"><label>Contraseña de la copia<input id="ipass" type="password" autocomplete="off"></label><button class="main">Abrir</button></form><p class="err" id="ierr" role="alert" hidden></p><p class="mid"><button class="link" id="noimport">Volver</button></p></section>
+<form id="import" class="f"><label>Contraseña de la copia<input id="ipass" type="password" autocomplete="off"></label><button class="main">Abrir</button></form><p class="err" id="ierr" role="alert" hidden></p><details class="mid"><summary>No recuerdo esa contraseña</summary><form id="irescue" class="f mt"><label>Código de recuperación<input id="irescue1" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="El que anotaste en papel"></label><label>Contraseña nueva<input id="irescue2" type="password" autocomplete="new-password"></label><label>Repítela<input id="irescue3" type="password" autocomplete="new-password"></label><button class="main">Abrir la copia</button></form><p class="err" id="irerr" role="alert" hidden></p></details><p class="mid"><button class="link" id="noimport">Volver</button></p></section>
 <section id="v-cloud" class="gate" hidden><div class="biglogo"></div><h1>Tu nube</h1><p class="dim">Trae tu perfil a este teléfono</p>
 <form id="cloudform" class="f"><label>Enlace de tu panel<input id="curl" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="https://.../vigia/"></label><label>Usuario<input id="cuser" autocomplete="off" maxlength="40"></label><label>Contraseña<input id="cpass" type="password" autocomplete="off"></label><button class="main">Entrar</button></form>
 <p class="err" id="clerr" role="alert" hidden></p><p class="mid"><button class="link" id="cforgot">Olvidé mi contraseña</button><br><button class="link" id="nocloud">Volver</button></p></section>
@@ -27,7 +27,7 @@
 <section id="v-lock" class="gate" hidden><div class="biglogo"></div><h1>Vigía</h1><p class="dim" id="hello"></p>
 <form id="unlock" class="f"><label data-web>Usuario<input id="wuser" autocomplete="username"></label><label>Contraseña<input id="pass" type="password" autocomplete="off"></label><button class="main">Entrar</button></form>
 <p class="err" id="lerr" role="alert" hidden></p><p class="mid"><button class="link" id="finger">Entrar con huella</button></p>
-<details class="mid" data-app><summary>Olvidé mi contraseña</summary><p id="cloudhelp" hidden><button class="mt" id="gorecover">Recuperarla con mi correo</button></p><p class="dim mt">Sin la nube, solo queda borrar el perfil de este teléfono y empezar de nuevo. Tus servidores no se tocan.</p><button class="bad" id="wipe">Borrar perfil</button></details></section>
+<details class="mid" data-app><summary>Olvidé mi contraseña</summary><p id="cloudhelp" hidden><button class="mt" id="gorecover">Recuperarla con mi correo</button></p><div id="rescuebox" hidden><form id="rescue" class="f mt"><label>Código de recuperación<input id="rescue1" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="El que anotaste en papel"></label><label>Contraseña nueva<input id="rescue2" type="password" autocomplete="new-password"></label><label>Repítela<input id="rescue3" type="password" autocomplete="new-password"></label><button class="main">Cambiar la contraseña</button></form><p class="err" id="rserr" role="alert" hidden></p></div><p class="dim mt">Sin código ni nube, solo queda borrar el perfil de este teléfono y empezar de nuevo. Tus servidores no se tocan.</p><button class="bad" id="wipe">Borrar perfil</button></details></section>
 <section id="v-page" hidden></section>
 <section id="v-servidores" hidden><h1>Servidores</h1><div id="servers"></div><button class="main" id="goadd" style="width:100%">Agregar servidor</button><div id="needs" class="mt"></div></section>
 <section id="v-agregar" hidden><h1 id="atitle">Agregar servidor</h1><form id="add" class="card f"><label>Nombre<input id="sname" autocomplete="off" maxlength="40" placeholder="Por ejemplo, Principal"></label><label>Dirección IP<input id="host" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url"></label>
@@ -38,11 +38,12 @@
 <div class="card"><h2>Apariencia</h2><div class="seg" id="themes"><button data-theme="dark">Oscuro</button><button data-theme="light">Claro</button><button data-theme="auto">Automático</button></div></div>
 <div class="card"><h2>Bloqueo</h2><label class="sw">Entrar con huella<input type="checkbox" id="usefinger"></label><p class="dim" id="fhelp" style="margin:4px 0 12px"></p><button id="locknow" style="width:100%">Bloquear ahora</button></div>
 <div class="card"><h2>Copia de seguridad</h2><p class="dim">Guarda tus servidores, consolas y listas en un archivo cifrado. Sirve para pasarlos a la tablet o a otro teléfono.</p><form id="backup" class="f"><label>Tu contraseña<input id="bpass" type="password" autocomplete="off"></label><button>Guardar copia</button></form><p class="err" id="berr" role="alert" hidden></p></div>
+<div class="card" data-app><h2>Código de recuperación</h2><p class="dim" id="papertext"></p><button data-go="codigo" style="width:100%">Abrir</button></div>
 <div class="card"><h2>Cambiar contraseña</h2><form id="change" class="f"><label>Actual<input id="cold" type="password" autocomplete="off"></label><label>Nueva<input id="cnew" type="password" autocomplete="new-password"></label><label>Repite la nueva<input id="cnew2" type="password" autocomplete="new-password"></label><button>Cambiar</button></form><p class="err" id="cerr" role="alert" hidden></p></div>
 <div class="card"><h2>Privacidad</h2><label class="sw">Ocultar las IP en la app<input type="checkbox" id="hide"></label></div>
 <div class="card"><h2>Segundo plano</h2><p class="dim">Android frena las apps cerradas. Sin esta restricción, los avisos y los widgets llegan mejor.</p><button id="battery" style="width:100%">Quitar la restricción de batería</button></div>
 <div class="card"><h2>Lo que Vigía sabe</h2><p class="dim">Ver y borrar lo que ha aprendido de tu casa.</p><button data-go="memoria" style="width:100%">Abrir la memoria</button></div>
-<div class="legal"><div class="biglogo"></div><b>Vigía 1.5.1</b><p class="dim" style="margin-top:4px">© 2026 Fabian<br>Todos los derechos reservados</p></div></section>
+<div class="legal"><div class="biglogo"></div><b>Vigía 1.5.2</b><p class="dim" style="margin-top:4px">© 2026 Fabian<br>Todos los derechos reservados</p></div></section>
 <section id="v-setup" hidden><h1 id="ititle"></h1><div class="card"><p id="itext"></p><button class="main" id="install" style="width:100%"></button><pre id="ilog" hidden></pre></div><button id="later">Mis servidores</button></section>
 <section id="v-resumen" hidden>
 <div class="card"><div class="split"><div><h2>Velocidad total ahora</h2><div class="big" id="speed"></div></div></div><svg class="chart" id="line" role="img" aria-label="Velocidad en los últimos minutos"></svg></div>
@@ -83,4 +84,6 @@
 <script src="home.js"></script>
 <script src="live.js"></script>
 <script src="vivo.js"></script>
+<script src="musica.js"></script>
+<script src="nuevas.js"></script>
 </body></html>

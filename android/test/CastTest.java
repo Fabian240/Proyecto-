@@ -165,6 +165,7 @@ public class CastTest {
         mode = "no sirve";
         check(fails().contains("no pudo abrir ese archivo"), "si el archivo no sirve, lo dice");
         server.close();
+        t.join(3000);
         check(fails().contains("Google Cast"), "si no contesta, dice qué revisar");
         Cast.close();
         System.exit(bad == 0 ? 0 : 1);

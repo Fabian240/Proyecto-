@@ -34,7 +34,7 @@ final class Spotify {
     static int port = 8765;
     private static final String SCOPE =
             "user-read-playback-state user-modify-playback-state playlist-read-private"
-            + " user-read-currently-playing playlist-modify-private";
+            + " user-read-currently-playing playlist-modify-private user-library-read user-library-modify";
     private static final int PATIENCE = 5 * 60; // segundos para entrar en el navegador
 
     private final Local.Safe safe;
@@ -47,6 +47,7 @@ final class Spotify {
     private volatile long quietUntil; // Spotify pidió esperar
     private volatile String reason = "";
     private volatile long due;
+    private volatile long near; // hasta cuándo está abierta la pantalla de la música
     /** Recibe cada canción que se ve sonando y los segundos que lleva. */
     volatile java.util.function.BiConsumer<JSONObject, Long> heard = (song, progress) -> { };
     private volatile JSONObject song = new JSONObject();
@@ -100,6 +101,11 @@ final class Spotify {
         return saved().optString("scope").contains("playlist-modify-private");
     }
 
+    /** Lo mismo con el corazón, desde la 1.5.2. */
+    boolean likes() {
+        return saved().optString("scope").contains("user-library-modify");
+    }
+
     /** El permiso dura seis meses y Spotify no deja alargarlo. */
     boolean expired() {
         return saved().optBoolean("expired");
@@ -128,13 +134,19 @@ final class Spotify {
     synchronized String begin() throws Exception {
         if (client().isEmpty()) throw new Ssh.Failure("form", "Falta el ID de cliente");
         cancel();
-        ServerSocket opened = new ServerSocket();
-        opened.setReuseAddress(true);
-        try {
-            opened.bind(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port), 5);
-        } catch (IOException e) {
-            opened.close();
-            throw new Ssh.Failure("network", "Otra app está usando la puerta " + port + ". Reinicia el teléfono y prueba otra vez.");
+        ServerSocket opened = null;
+        for (int tries = 0; opened == null; tries++) {
+            ServerSocket fresh = new ServerSocket();
+            try {
+                fresh.setReuseAddress(true);
+                fresh.bind(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port), 5);
+                opened = fresh;
+            } catch (IOException e) {
+                fresh.close();
+                // La puerta del intento anterior puede tardar un momento en soltarse.
+                if (tries == 20) throw new Ssh.Failure("network", "Otra app está usando la puerta " + port + ". Reinicia el teléfono y prueba otra vez.");
+                Thread.sleep(100);
+            }
         }
         door = opened;
         verifier = random();
@@ -330,11 +342,19 @@ final class Spotify {
     }
 
     private JSONObject call(String method, String path, JSONObject body) throws Exception {
+        try {
+            return new JSONObject(text(method, path, body));
+        } catch (JSONException e) {
+            return new JSONObject(); // las órdenes no responden nada
+        }
+    }
+
+    private String text(String method, String path, JSONObject body) throws Exception {
         if (quietUntil > Local.now()) throw new Ssh.Failure("wait", reason);
         String text = body == null ? "" : body.toString();
         Answer a = http(method, api + path, text, "application/json", access(false));
         if (a.code == 401) a = http(method, api + path, text, "application/json", access(true));
-        if (a.code < 300) return a.json();
+        if (a.code < 300) return new String(a.body, StandardCharsets.UTF_8);
         JSONObject all = a.json();
         JSONObject error = all.optJSONObject("error");
         String why = (error == null ? all : error).toString();
@@ -372,9 +392,21 @@ final class Spotify {
         return quietUntil > Local.now() ? reason : "";
     }
 
-    /** Pregunta qué suena. Se repite cada 20 s, o justo cuando acaba la canción. */
+    /** Con la música en pantalla se pregunta más seguido, para ver pronto lo que se cambia en la consola. */
+    void watch() {
+        long now = Local.now();
+        if (near <= now) due = Math.min(due, now);
+        near = now + 12;
+    }
+
+    private long next(int calm) {
+        long now = Local.now();
+        return now + (near > now ? 4 : calm);
+    }
+
+    /** Pregunta qué suena. Se repite cada 20 s (4 con la música en pantalla) o al acabar la canción. */
     synchronized void look() throws Exception {
-        due = Local.now() + 20;
+        due = next(20);
         JSONObject p = call("GET", "/me/player?additional_types=track,episode", null);
         JSONObject item = p.optJSONObject("item");
         JSONObject out = new JSONObject();
@@ -396,13 +428,17 @@ final class Spotify {
                     .put("cover", picture(album != null ? album.optJSONArray("images") : item.optJSONArray("images")))
                     .put("playing", on).put("device", device == null ? "" : device.optString("name"))
                     .put("url", links == null ? "" : links.optString("spotify"))
+                    .put("shuffle", p.optBoolean("shuffle_state")).put("repeat", p.optString("repeat_state", "off"))
+                    .put("deviceType", device == null ? "" : device.optString("type"))
+                    .put("volume", device == null || device.isNull("volume_percent") ? -1 : device.optInt("volume_percent"))
+                    .put("loud", device != null && !device.isNull("volume_percent") && device.optBoolean("supports_volume", true))
                     .put("art", cover(album != null ? album.optJSONArray("images") : item.optJSONArray("images")));
             long left = (item.optLong("duration_ms") - p.optLong("progress_ms")) / 1000 + 1;
             if (on && left > 0) due = Math.min(due, Local.now() + left);
-            if (!on) due = Local.now() + 40;
+            if (!on) due = next(40);
             if (on) heard.accept(out, p.optLong("progress_ms") / 1000);
         } else {
-            due = Local.now() + 40;
+            due = next(40);
         }
         song = out;
     }
@@ -469,16 +505,16 @@ final class Spotify {
             call("PUT", "/me/player/play", body);
         } catch (Ssh.Failure e) {
             if (!e.code.equals("device")) throw e;
+            // Nada está sonando: el último aparato que se escogió y, si no aparece, este teléfono.
             JSONArray all = devices();
+            String mine = saved().optString("player");
+            JSONObject best = null;
             for (int i = 0; i < all.length(); i++) {
                 JSONObject d = all.getJSONObject(i);
-                if (d.getString("type").equals("Smartphone")) {
-                    call("PUT", "/me/player/play?device_id=" + encode(d.getString("id")), body);
-                    due = Local.now() + 1;
-                    return;
-                }
+                if (d.getString("name").equals(mine) || best == null && d.getString("type").equals("Smartphone")) best = d;
             }
-            throw e;
+            if (best == null) throw e;
+            call("PUT", "/me/player/play?device_id=" + encode(best.getString("id")), body);
         }
         due = Local.now() + 1;
     }
@@ -497,7 +533,10 @@ final class Spotify {
         JSONArray out = new JSONArray();
         for (int i = 0; items != null && i < items.length(); i++) {
             JSONObject p = items.optJSONObject(i);
-            if (p != null) out.put(new JSONObject().put("name", p.optString("name")).put("uri", p.optString("uri")));
+            if (p == null) continue;
+            JSONObject inside = p.optJSONObject("items") == null ? p.optJSONObject("tracks") : p.optJSONObject("items");
+            out.put(new JSONObject().put("name", p.optString("name")).put("uri", p.optString("uri"))
+                    .put("cover", picture(p.optJSONArray("images"))).put("count", inside == null ? 0 : inside.optInt("total")));
         }
         return out;
     }
@@ -516,7 +555,147 @@ final class Spotify {
 
     void move(String device) throws Exception {
         call("PUT", "/me/player", new JSONObject().put("device_ids", new JSONArray().put(device)).put("play", true));
+        JSONArray all = devices();
+        for (int i = 0; i < all.length(); i++) {
+            if (all.getJSONObject(i).getString("id").equals(device)) remember(all.getJSONObject(i).getString("name"));
+        }
         due = Local.now() + 2;
+    }
+
+    /** El aparato escogido: ahí vuelve a sonar cuando no hay nada puesto. */
+    private void remember(String name) throws Exception {
+        synchronized (tokens) {
+            JSONObject all = saved();
+            if (!all.optString("player").equals(name)) write(all.put("player", name));
+        }
+    }
+
+    /** La consola entre los aparatos de Spotify. */
+    private JSONObject console() throws Exception {
+        JSONArray all = devices();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject d = all.getJSONObject(i);
+            if (d.getString("type").equals("GameConsole") || d.getString("name").matches("(?i).*(playstation|ps ?[45]|xbox).*")) return d;
+        }
+        throw new Ssh.Failure("console", "No veo la PS4 en Spotify. Abre Spotify en la consola y toca otra vez.");
+    }
+
+    /** Pone algo: {uri} o {uris}, y console para que sea en la consola. */
+    void play(JSONObject wanted) throws Exception {
+        JSONArray uris = songs(wanted.optJSONArray("uris"));
+        String uri = wanted.optString("uri");
+        if (!wanted.optBoolean("console") && uris.length() == 0) {
+            start(uri.isEmpty() ? null : uri);
+            return;
+        }
+        JSONObject body = new JSONObject();
+        if (uris.length() > 0) body.put("uris", uris);
+        else if (!uri.isEmpty() && uri(uri).contains(":track:")) body.put("uris", new JSONArray().put(uri(uri)));
+        else if (!uri.isEmpty()) body.put("context_uri", uri(uri));
+        String where = "";
+        if (wanted.optBoolean("console")) {
+            JSONObject d = console();
+            where = "?device_id=" + encode(d.getString("id"));
+            remember(d.getString("name"));
+        }
+        call("PUT", "/me/player/play" + where, body);
+        due = Local.now() + 2;
+    }
+
+    private static JSONArray songs(JSONArray asked) throws JSONException {
+        JSONArray uris = new JSONArray();
+        for (int i = 0; asked != null && i < asked.length() && uris.length() < 100; i++) {
+            if (asked.getString(i).matches("spotify:(track|episode):[A-Za-z0-9]{10,40}")) uris.put(asked.getString(i));
+        }
+        return uris;
+    }
+
+    /** Pasa la música a la consola sin cambiar de canción. */
+    void toConsole() throws Exception {
+        move(console().getString("id"));
+    }
+
+    void seek(String ms) throws Exception {
+        long at = Math.max(0, number(ms));
+        call("PUT", "/me/player/seek?position_ms=" + at, null);
+        if (song.has("title")) song = new JSONObject(song.toString()).put("progress", at).put("at", System.currentTimeMillis());
+        due = Local.now() + 2;
+    }
+
+    void volume(String percent) throws Exception {
+        long to = Math.max(0, Math.min(100, number(percent)));
+        call("PUT", "/me/player/volume?volume_percent=" + to, null);
+        if (song.has("title")) song = new JSONObject(song.toString()).put("volume", to);
+        due = Local.now() + 3;
+    }
+
+    private static long number(String text) throws Ssh.Failure {
+        if (!text.matches("-?\\d{1,9}")) throw new Ssh.Failure("form", "Ese número no sirve");
+        return Long.parseLong(text);
+    }
+
+    void shuffle(boolean on) throws Exception {
+        call("PUT", "/me/player/shuffle?state=" + on, null);
+        song = new JSONObject(song.toString()).put("shuffle", on);
+        due = Local.now() + 2;
+    }
+
+    void repeat(String how) throws Exception {
+        if (!how.matches("track|context|off")) throw new Ssh.Failure("form", "Orden desconocida");
+        call("PUT", "/me/player/repeat?state=" + how, null);
+        song = new JSONObject(song.toString()).put("repeat", how);
+        due = Local.now() + 2;
+    }
+
+    private void needLikes() throws Ssh.Failure {
+        if (!likes()) throw new Ssh.Failure("scope", "Conecta Spotify otra vez para usar tus Me gusta");
+    }
+
+    boolean liked(String track) throws Exception {
+        needLikes();
+        Object answer = new org.json.JSONTokener(text("GET", "/me/library/contains?uris=" + encode(uri(track)), null)).nextValue();
+        return answer instanceof JSONArray && ((JSONArray) answer).optBoolean(0);
+    }
+
+    void like(String track, boolean on) throws Exception {
+        needLikes();
+        call(on ? "PUT" : "DELETE", "/me/library?uris=" + encode(uri(track)), null);
+    }
+
+    /** Las canciones de una playlist, o «likes»: [{title, artist, uri, cover, length}]. */
+    JSONArray tracks(String playlist) throws Exception {
+        String path;
+        if (playlist.equals("likes")) {
+            needLikes();
+            path = "/me/tracks?limit=50&offset=";
+        } else {
+            String uri = uri(playlist);
+            if (!uri.startsWith("spotify:playlist:")) throw new Ssh.Failure("form", "Eso no es una playlist");
+            path = "/playlists/" + uri.substring(17) + "/items?limit=50&offset=";
+        }
+        JSONArray out = new JSONArray();
+        for (int from = 0; from < 200; from += 50) {
+            JSONObject page;
+            try {
+                page = call("GET", path + from, null);
+            } catch (Ssh.Failure e) {
+                if (from > 0) break; // con lo que ya llegó alcanza
+                if (e.code.equals("spotify") || e.code.equals("device")) {
+                    throw new Ssh.Failure("spotify", "Spotify solo deja leer las playlists que hiciste tú. Escoge otra.");
+                }
+                throw e;
+            }
+            JSONArray items = page.optJSONArray("items");
+            for (int i = 0; items != null && i < items.length(); i++) {
+                JSONObject one = items.optJSONObject(i);
+                JSONObject t = one == null ? null : one.optJSONObject("item") != null ? one.optJSONObject("item") : one.optJSONObject("track");
+                if (t != null && t.optString("uri").startsWith("spotify:track:") && t.optLong("duration_ms") > 0) {
+                    out.put(track(t).put("length", t.getLong("duration_ms")));
+                }
+            }
+            if (items == null || items.length() < 50) break;
+        }
+        return out;
     }
 
     /** Lo que sigue: [{title, artist, uri, cover}]. */
@@ -570,11 +749,7 @@ final class Spotify {
     /** Crea una playlist privada con esas canciones: {name, uris}. Devuelve su enlace. */
     String keep(JSONObject wanted) throws Exception {
         if (!saves()) throw new Ssh.Failure("scope", "Conecta Spotify otra vez para dejar que Vigía cree playlists");
-        JSONArray uris = new JSONArray();
-        JSONArray asked = wanted.getJSONArray("uris");
-        for (int i = 0; i < asked.length() && uris.length() < 100; i++) {
-            if (asked.getString(i).matches("spotify:(track|episode):[A-Za-z0-9]{10,40}")) uris.put(asked.getString(i));
-        }
+        JSONArray uris = songs(wanted.getJSONArray("uris"));
         if (uris.length() == 0) throw new Ssh.Failure("form", "No hay canciones para guardar");
         String name = wanted.getString("name");
         JSONObject made = call("POST", "/me/playlists", new JSONObject()
@@ -591,6 +766,18 @@ final class Spotify {
             case "lists": return playlists();
             case "start": start(arg); return JSONObject.NULL;
             case "queue": return queue();
+            case "watch": watch(); return JSONObject.NULL;
+            case "order": order(arg); return JSONObject.NULL;
+            case "play": play(new JSONObject(arg)); return JSONObject.NULL;
+            case "console": toConsole(); return JSONObject.NULL;
+            case "seek": seek(arg); return JSONObject.NULL;
+            case "volume": volume(arg); return JSONObject.NULL;
+            case "shuffle": shuffle(arg.equals("on")); return JSONObject.NULL;
+            case "repeat": repeat(arg); return JSONObject.NULL;
+            case "liked": return liked(arg);
+            case "like": like(arg, true); return JSONObject.NULL;
+            case "unlike": like(arg, false); return JSONObject.NULL;
+            case "tracks": return tracks(arg);
             case "search": return search(arg);
             case "later": later(arg); return JSONObject.NULL;
             case "keep": return keep(new JSONObject(arg));
