@@ -52,8 +52,12 @@ final class Art {
         if (!file.exists()) {
             Long last = missing.get(key);
             if (last != null && Local.now() - last < 600) return null;
-            String url = address(key);
-            Bitmap picture = url == null ? null : fetch(url);
+            Bitmap picture = null;
+            for (String shop : key.startsWith("title:") || key.startsWith("product:") ? SHOPS : new String[]{""}) {
+                String url = address(key, shop);
+                if (url != null) picture = fetch(url);
+                if (picture != null) break;
+            }
             if (picture == null) {
                 missing.put(key, Local.now());
                 return null;
@@ -74,19 +78,17 @@ final class Art {
         }
     }
 
-    private static String country() {
-        String c = java.util.Locale.getDefault().getCountry();
-        return c.matches("[A-Z]{2}") ? c : "CO";
-    }
+    /** Tiendas donde se pregunta, en orden. El idioma del teléfono no sirve: «español de Estados Unidos» no tiene tienda. */
+    private static final String[] SHOPS = {"CO/es", "US/en"};
 
-    private static String address(String key) throws Exception {
+    private static String address(String key, String shop) throws Exception {
         String id = key.substring(key.indexOf(':') + 1);
         if (key.startsWith("title:") && id.matches("[A-Z]{4}\\d{5}(_\\d\\d)?")) {
-            return STORE + "titlecontainer/" + country() + "/es/999/" + (id.length() == 9 ? id + "_00" : id)
+            return STORE + "titlecontainer/" + shop + "/999/" + (id.length() == 9 ? id + "_00" : id)
                     + "/image?w=" + SIZE + "&h=" + SIZE;
         }
         if (key.startsWith("product:") && id.matches("[A-Z0-9]{6}-[A-Z]{4}\\d{5}_\\d\\d-[A-Z0-9]{16}")) {
-            return STORE + "container/" + country() + "/es/999/" + id + "/image?w=" + SIZE + "&h=" + SIZE;
+            return STORE + "container/" + shop + "/999/" + id + "/image?w=" + SIZE + "&h=" + SIZE;
         }
         if (key.startsWith("app:") && id.matches("[A-Za-z]\\w*(\\.\\w+)+")) {
             return icon(text("https://play.google.com/store/apps/details?hl=es&id=" + id));
@@ -103,11 +105,22 @@ final class Art {
     /** Juegos de la tienda con ese nombre: [{name, key}]. */
     static JSONArray find(String name) throws Exception {
         try {
-            return games(new JSONObject(text(STORE + "tumbler/" + country() + "/es/999/"
-                    + URLEncoder.encode(name, "UTF-8").replace("+", "%20") + "?suggested_size=8&mode=game")));
+            JSONArray found = new JSONArray();
+            // Los signos confunden al buscador, y el subtítulo cambia de un país a otro.
+            for (String words : new String[]{plain(name), plain(name.replaceAll(":.*", ""))}) {
+                for (int i = 0; i < SHOPS.length && found.length() == 0 && !words.isEmpty(); i++) {
+                    found = games(new JSONObject(text(STORE + "tumbler/" + SHOPS[i] + "/999/"
+                            + URLEncoder.encode(words, "UTF-8").replace("+", "%20") + "?suggested_size=8&mode=game")));
+                }
+            }
+            return found;
         } catch (IOException | org.json.JSONException e) {
             throw new Ssh.Failure("network", "La tienda de PlayStation no contestó. Prueba en un rato.");
         }
+    }
+
+    private static String plain(String name) {
+        return name.replaceAll("[™®©]", "").replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
     }
 
     static JSONArray games(JSONObject answer) throws Exception {
