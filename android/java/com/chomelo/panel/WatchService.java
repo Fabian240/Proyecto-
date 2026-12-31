@@ -17,27 +17,41 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Mientras se juega, o con el aviso inmediato encendido, Vigía sigue despierta. Android obliga
- * a mostrar una notificación fija mientras tanto.
+ * Vigía despierta: sigue la casa (cada minuto con la consola encendida, cada cinco si no) y, si se
+ * pide, los servidores al instante. Android obliga a mostrar una notificación fija mientras tanto.
  */
 public class WatchService extends Service {
-    static final String GAMER = "gamer";
-    static final String END = "end";
+    static final String FOLLOW = "follow";
+    static final String NO_FOLLOW = "nofollow";
+    static final String CHECK = "check";
     static final String INSTANT = "instant";
     static final String NO_INSTANT = "noinstant";
-    private static final long LONGEST = 8 * 3600;
     static volatile boolean running;
 
     private final Map<Integer, Thread> servers = new HashMap<>();
-    private Thread gamer;
+    private Thread house;
+    private Bubble bubble;
+    private Flip flip;
+    private volatile boolean on;
     private volatile String line = "";
 
     static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences("watch", MODE_PRIVATE);
     }
 
-    static boolean gamer(Context context) {
-        return running && preferences(context).getBoolean(GAMER, false);
+    static boolean follow(Context context) {
+        return preferences(context).getBoolean(FOLLOW, true);
+    }
+
+    /** Retoma lo que estaba encendido. Sin consola ni servidores no hay nada que seguir. */
+    static void resume(Context context) {
+        try {
+            if (instant(context) || follow(context) && Phone.get(context).home.consoles().length() > 0) {
+                send(context, CHECK);
+            }
+        } catch (Exception ignored) {
+            // Android no deja empezar ahora: queda la revisión de cada 15 minutos
+        }
     }
 
     static boolean instant(Context context) {
@@ -60,14 +74,8 @@ public class WatchService extends Service {
         startForeground(1, notification());
         String action = intent == null || intent.getAction() == null ? "" : intent.getAction();
         SharedPreferences.Editor edit = preferences(this).edit();
-        if (action.equals(GAMER)) {
-            edit.putBoolean(GAMER, true).putLong("since", Local.now());
-            quiet(true);
-        }
-        if (action.equals(END)) {
-            edit.putBoolean(GAMER, false);
-            quiet(false);
-        }
+        if (action.equals(FOLLOW)) edit.putBoolean(FOLLOW, true);
+        if (action.equals(NO_FOLLOW)) edit.putBoolean(FOLLOW, false);
         if (action.equals(INSTANT)) edit.putBoolean(INSTANT, true);
         if (action.equals(NO_INSTANT)) edit.putBoolean(INSTANT, false);
         edit.apply();
@@ -76,13 +84,18 @@ public class WatchService extends Service {
     }
 
     private synchronized void work() {
-        boolean play = preferences(this).getBoolean(GAMER, false);
-        if (play && gamer == null) {
-            gamer = new Thread(this::play);
-            gamer.start();
-        } else if (!play && gamer != null) {
-            gamer.interrupt();
-            gamer = null;
+        boolean follow = follow(this);
+        if (follow && house == null) {
+            house = new Thread(this::house);
+            house.start();
+        } else if (follow) {
+            synchronized (house) {
+                house.notifyAll(); // mirar ya
+            }
+        } else if (house != null) {
+            house.interrupt();
+            house = null;
+            extras(false);
         }
         if (instant(this)) {
             try {
@@ -105,7 +118,7 @@ public class WatchService extends Service {
             stopServers();
         }
         Widgets.update(this);
-        if (!play && !instant(this)) {
+        if (!follow && !instant(this)) {
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
         } else {
@@ -119,67 +132,124 @@ public class WatchService extends Service {
     }
 
     private Notification notification() {
-        boolean play = preferences(this).getBoolean(GAMER, false);
+        boolean follow = follow(this);
         Notification.Builder builder = Notices.build(this, Notices.RUNNING,
-                play ? "Modo Gamer activo" : "Aviso inmediato encendido",
-                play ? line.isEmpty() ? "Mirando tu consola..." : line : "Atenta a tus servidores")
-                .setOngoing(true).setOnlyAlertOnce(true);
-        if (play) {
-            builder.addAction(new Notification.Action.Builder(null, "Terminar", PendingIntent.getService(this, 2,
-                    new Intent(this, WatchService.class).setAction(END), PendingIntent.FLAG_IMMUTABLE)).build());
+                !follow ? "Atenta a tus servidores" : line.isEmpty() ? "Vigía cuida tu casa" : title,
+                !follow ? "Aviso inmediato encendido" : line.isEmpty() ? "Mirando cómo va todo..." : line)
+                .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false);
+        if (follow) {
+            builder.addAction(action("Pausar o seguir", order("toggle")));
+            if (Phone.get(this).local.hasTv()) builder.addAction(action("Silenciar el TV", BootReceiver.tv(this, "mute")));
+            builder.addAction(action(on ? "Ya terminé" : "Voy a jugar", open(this, on ? "terminar" : "jugar", 22)));
         }
         return builder.build();
     }
 
-    /** Cada minuto: consola, ping, metas y batería. Termina solo si la consola se apaga. */
-    private void play() {
+    private static Notification.Action action(String text, PendingIntent intent) {
+        return new Notification.Action.Builder(null, text, intent).build();
+    }
+
+    /** Botones de música de la notificación, el widget y la burbuja. */
+    private PendingIntent order(String what) {
+        return music(this, what);
+    }
+
+    static PendingIntent music(Context context, String what) {
+        return PendingIntent.getBroadcast(context, 20, new Intent(context, BootReceiver.class)
+                .setAction("music." + what), PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static PendingIntent open(Context context, String page, int code) {
+        return PendingIntent.getActivity(context, code, new Intent(context, MainActivity.class)
+                .setAction("go." + page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private String title = "";
+
+    /** Mira la casa, avisa y cumple las reglas. */
+    private void house() {
         PowerManager.WakeLock awake = getSystemService(PowerManager.class)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vigia:gamer");
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vigia:house");
         awake.setReferenceCounted(false);
         Phone phone = Phone.get(this);
-        long start = Local.now();
-        long on = start;
-        boolean seen = false;
+        Thread me = Thread.currentThread();
         try {
             while (!Thread.interrupted()) {
-                awake.acquire(3 * 60 * 1000L);
+                awake.acquire(90 * 1000L);
                 try {
-                    if (phone.wifi()) {
-                        phone.local.consoles();
-                        int ping = Lan.ping();
-                        phone.home.ping(ping, Local.now());
-                        JSONObject c = playing(phone.home);
-                        if (c != null) {
-                            seen = true;
-                            on = Local.now();
-                            long minutes = phone.home.current(c.getInt("id"), on);
-                            line = (c.getString("game").isEmpty() ? c.getString("name") : c.getString("game"))
-                                    + ", " + Home.span(minutes) + (ping < 0 ? ", sin internet" : ", ping " + ping + " ms");
-                        } else {
-                            line = "Tu consola no está encendida";
-                        }
-                        for (Home.Notice notice : phone.home.notices(Local.now())) Notices.house(this, notice);
-                        getSystemService(NotificationManager.class).notify(1, notification());
-                        Widgets.update(this);
-                    }
+                    look(this, phone);
+                    JSONObject c = playing(phone.home);
+                    on = c != null;
+                    JSONObject scene = phone.home.scene(Local.now());
+                    int ping = phone.home.lastPing(Local.now());
+                    title = !phone.wifi() ? "Fuera del wifi" : scene.getBoolean("down") ? "Sin internet en casa"
+                            : c == null ? "Todo tranquilo en casa" : c.getString("game").isEmpty() ? c.getString("name")
+                            : c.getString("game");
+                    line = c == null ? phone.wifi() ? ping < 0 ? "Consola en reposo" : "Consola en reposo, ping " + ping + " ms"
+                            : "Sigo cuando vuelvas" : Home.span(phone.home.current(c.getInt("id"), Local.now()))
+                            + (ping < 0 ? "" : ", ping " + ping + " ms");
+                    getSystemService(NotificationManager.class).notify(1, notification());
+                    Widgets.update(this);
+                    extras(on);
                 } catch (InterruptedException e) {
                     break;
                 } catch (Exception ignored) {
-                    // se intenta otra vez en un minuto
+                    // se intenta otra vez en la próxima vuelta
                 }
-                long now = Local.now();
-                // Diez minutos apagada después de jugar, o media hora sin encenderla nunca.
-                if (now - on > (seen ? 600 : 1800) || now - start > LONGEST) {
-                    send(this, END);
-                    break;
+                if (!on) awake.release(); // sin jugar, el teléfono puede dormir
+                synchronized (me) {
+                    me.wait(on ? 60_000 : 300_000);
                 }
-                Thread.sleep(60000);
             }
         } catch (InterruptedException ignored) {
-            // terminado por el usuario
+            // apagado por la persona
         } finally {
-            awake.release();
+            if (awake.isHeld()) awake.release();
         }
+    }
+
+    /** Un vistazo con sus reglas y avisos. También lo usa la revisión de cada 15 minutos. */
+    static void look(Context context, Phone phone) throws Exception {
+        // La canción se anota para «Tu día» y la banda sonora de cada partida.
+        if (phone.spotify.linked() && phone.spotify.stale()) {
+            try {
+                phone.spotify.look();
+            } catch (Exception ignored) {
+                // sin Spotify, lo demás sigue
+            }
+        }
+        Acts.run(context, phone.local.step(Music.playing(context)));
+        for (Home.Notice notice : phone.home.notices(Local.now())) Notices.house(context, notice);
+        try {
+            phone.local.run("weather", new JSONObject());
+        } catch (Exception ignored) {
+            // el paisaje sigue con el cielo despejado
+        }
+    }
+
+    /** Burbuja y gesto de voltear, solo mientras se juega y si la persona los encendió. */
+    private void extras(boolean playing) {
+        new android.os.Handler(getMainLooper()).post(() -> {
+            JSONObject prefs;
+            try {
+                prefs = Phone.get(this).home.pref();
+            } catch (Exception e) {
+                return;
+            }
+            boolean show = running && playing && prefs.optBoolean("bubble") && android.provider.Settings.canDrawOverlays(this);
+            if (show && bubble == null) bubble = new Bubble(this);
+            else if (!show && bubble != null) {
+                bubble.remove();
+                bubble = null;
+            }
+            boolean turn = running && playing && prefs.optBoolean("gestures");
+            if (turn && flip == null) flip = new Flip(this);
+            else if (!turn && flip != null) {
+                flip.stop();
+                flip = null;
+            }
+        });
     }
 
     static JSONObject playing(Home home) throws Exception {
@@ -191,18 +261,15 @@ public class WatchService extends Service {
         return null;
     }
 
-    /** Silencia el teléfono si se dio permiso, y al terminar lo deja como estaba. */
-    private void quiet(boolean on) {
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (!manager.isNotificationPolicyAccessGranted()) return;
-        SharedPreferences saved = preferences(this);
-        if (on && !saved.contains("filter")) {
-            saved.edit().putInt("filter", manager.getCurrentInterruptionFilter()).apply();
-            manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
-        } else if (!on && saved.contains("filter")) {
+    /** La 1.3 podía dejar el teléfono en No molestar: si quedó así, se devuelve como estaba. */
+    static void unquiet(Context context) {
+        SharedPreferences saved = preferences(context);
+        if (!saved.contains("filter")) return;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager.isNotificationPolicyAccessGranted()) {
             manager.setInterruptionFilter(saved.getInt("filter", NotificationManager.INTERRUPTION_FILTER_ALL));
-            saved.edit().remove("filter").apply();
         }
+        saved.edit().remove("filter").remove("gamer").apply();
     }
 
     /** Deja una pregunta abierta en el servidor, que contesta en cuanto pasa algo. */
@@ -238,7 +305,8 @@ public class WatchService extends Service {
     @Override
     public synchronized void onDestroy() {
         running = false;
-        if (gamer != null) gamer.interrupt();
+        if (house != null) house.interrupt();
+        extras(false);
         stopServers();
         super.onDestroy();
     }

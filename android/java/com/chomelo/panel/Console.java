@@ -133,6 +133,7 @@ final class Console {
                 case "host-type": out.put("type", value); break;
                 case "system-version": out.put("version", value); break;
                 case "running-app-name": out.put("game", value); break;
+                case "running-app-titleid": out.put("title", value); break;
                 default: break;
             }
         }

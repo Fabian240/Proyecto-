@@ -20,21 +20,22 @@ import org.json.JSONObject;
 
 import java.util.Locale;
 
-/** Los cuatro widgets negros. Todos leen lo mismo y se actualizan juntos. */
+/** Los widgets. Todos leen lo mismo y se actualizan juntos. */
 public abstract class Widgets extends AppWidgetProvider {
     public static class Console extends Widgets { }
     public static class Ping extends Widgets { }
     public static class Medium extends Widgets { }
     public static class Large extends Widgets { }
+    public static class Remote extends Widgets { }
 
-    private static final Class<?>[] ALL = {Console.class, Ping.class, Medium.class, Large.class};
+    private static final Class<?>[] ALL = {Console.class, Ping.class, Medium.class, Large.class, Remote.class};
     private static final int[] LAYOUTS = {R.layout.widget_console, R.layout.widget_ping,
-            R.layout.widget_medium, R.layout.widget_large};
+            R.layout.widget_medium, R.layout.widget_large, R.layout.widget_remote};
     private static final String REFRESH = "com.chomelo.panel.REFRESH";
-    private static final int GOOD = 0xFF35C24A;
-    private static final int WARN = 0xFFF2B233;
-    private static final int BAD = 0xFFF07C7C;
-    private static final int DIM = 0xFF9AA5A2;
+    private static final int GOOD = 0xFF1FA97A;
+    private static final int WARN = 0xFFD9803A;
+    private static final int BAD = 0xFFFF7A6B;
+    private static final int DIM = 0xFFA2A7AF;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -108,19 +109,24 @@ public abstract class Widgets extends AppWidgetProvider {
 
     static RemoteViews draw(Context context, int kind) throws Exception {
         RemoteViews v = new RemoteViews(context.getPackageName(), LAYOUTS[kind]);
+        if (kind == 4) {
+            remote(context, v);
+            return v;
+        }
         JSONObject all = Phone.get(context).home.view(Local.now());
         v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, 0,
                 new Intent(context, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
         v.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(context, 1,
                 new Intent(context, Console.class).setAction(REFRESH), PendingIntent.FLAG_IMMUTABLE));
         long at = 0;
-        if (kind != 1) at = console(v, all, kind);
-        if (kind != 0) at = Math.max(at, ping(v, all, kind));
+        if (kind != 1) at = console(context, v, all, kind);
+        if (kind == 1 || kind == 3) at = Math.max(at, ping(v, all, kind));
         if (kind >= 2) {
-            v.setTextViewText(R.id.gamer, WatchService.gamer(context) ? "Terminar Modo Gamer" : "Modo Gamer");
-            v.setOnClickPendingIntent(R.id.gamer, PendingIntent.getActivity(context, 4,
-                    new Intent(context, GamerActivity.class).setAction(GamerActivity.TOGGLE)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE));
+            boolean on = WatchService.playing(Phone.get(context).home) != null;
+            v.setTextViewText(R.id.start, on ? "Ya terminé" : "Voy a jugar");
+            v.setOnClickPendingIntent(R.id.start, WatchService.open(context, on ? "terminar" : "jugar", 22));
+            v.setOnClickPendingIntent(R.id.pause, WatchService.music(context, "toggle"));
+            v.setOnClickPendingIntent(R.id.next, WatchService.music(context, "next"));
         }
         if (kind == 3) house(context, v, all);
         // Cuenta sola desde la última lectura: nunca dice "ahora" con un dato viejo.
@@ -129,13 +135,14 @@ public abstract class Widgets extends AppWidgetProvider {
         return v;
     }
 
-    private static long console(RemoteViews v, JSONObject all, int kind) throws Exception {
+    private static long console(Context context, RemoteViews v, JSONObject all, int kind) throws Exception {
         JSONArray consoles = all.getJSONArray("consoles");
         JSONObject c = null;
         for (int i = 0; i < consoles.length(); i++) {
             JSONObject x = consoles.getJSONObject(i);
             if (c == null || x.getBoolean("on") && !c.getBoolean("on")) c = x;
         }
+        if (kind >= 2) v.setViewVisibility(R.id.picture, View.GONE);
         if (c == null) {
             v.setTextViewText(R.id.name, "Vigía");
             v.setTextViewText(R.id.state, "");
@@ -155,13 +162,32 @@ public abstract class Widgets extends AppWidgetProvider {
         }
         String played = "Hoy: " + Home.span(today / 60);
         v.setTextViewText(R.id.name, c.getString("name"));
-        v.setTextViewText(R.id.state, on ? "● Encendida" : c.optBoolean("answered") ? "En reposo" : "Apagada");
-        v.setTextColor(R.id.state, on ? kind == 3 ? 0xFFFFFFFF : GOOD : kind == 3 ? 0xFFD3E8E6 : DIM);
+        v.setTextViewText(R.id.state, on ? "● Encendida" : c.optBoolean("answered") ? "En reposo" : "No responde");
+        v.setTextColor(R.id.state, on ? GOOD : DIM);
         String game = c.getString("game");
         v.setTextViewText(R.id.game, !on ? played : !game.isEmpty() ? game
                 : c.getString("type").startsWith("ps") ? "Menú principal" : "Jugando");
+        if (kind >= 2) {
+            Bitmap cover = picture(context, all, game);
+            if (cover != null) v.setImageViewBitmap(R.id.picture, cover);
+            v.setViewVisibility(R.id.picture, cover == null ? View.GONE : View.VISIBLE);
+        }
         if (kind >= 2) v.setTextViewText(R.id.time, on ? played + ", aproximado" : "Sin jugar ahora");
         return Math.min(now, c.getLong("seen"));
+    }
+
+    /** El control del TV: cada botón manda una sola orden. */
+    private static void remote(Context context, RemoteViews v) throws Exception {
+        boolean tv = Phone.get(context).local.hasTv();
+        v.setViewVisibility(R.id.keys, tv ? View.VISIBLE : View.GONE);
+        v.setViewVisibility(R.id.none, tv ? View.GONE : View.VISIBLE);
+        v.setOnClickPendingIntent(R.id.root, WatchService.open(context, "control", 24));
+        Object[][] keys = {{R.id.power, "power"}, {R.id.quieter, "quieter"}, {R.id.louder, "louder"}, {R.id.mute, "mute"},
+                {R.id.back, "back"}, {R.id.home, "home"}, {R.id.pause, "play"}, {R.id.ps, "hdmi"}};
+        for (Object[] key : keys) v.setOnClickPendingIntent((Integer) key[0], BootReceiver.tv(context, (String) key[1]));
+        if (Phone.get(context).home.pref().optString("hdmi").isEmpty()) {
+            v.setOnClickPendingIntent(R.id.ps, WatchService.open(context, "fuente", 25));
+        }
     }
 
     private static long ping(RemoteViews v, JSONObject all, int kind) throws Exception {
@@ -209,6 +235,19 @@ public abstract class Widgets extends AppWidgetProvider {
         }
     }
 
+    /** La carátula del juego si ya se bajó; en null se ve solo el fondo. */
+    private static Bitmap picture(Context context, JSONObject all, String game) throws Exception {
+        if (game.isEmpty()) return null;
+        JSONArray covers = all.getJSONObject("lists").optJSONArray("covers");
+        String key = "";
+        for (int i = 0; covers != null && i < covers.length(); i++) {
+            if (covers.getJSONObject(i).optString("game").equalsIgnoreCase(game)) key = covers.getJSONObject(i).optString("key");
+        }
+        String title = all.getJSONObject("titles").optString(game);
+        if (key.isEmpty() && !title.isEmpty()) key = "title:" + title;
+        return key.isEmpty() ? null : Art.saved(context, key);
+    }
+
     /** Dibujo de los últimos 24 pings. */
     private static Bitmap line(JSONArray pings) throws Exception {
         int width = 420;
@@ -229,7 +268,7 @@ public abstract class Widgets extends AppWidgetProvider {
             else path.lineTo(x, y);
         }
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(0xFF338CED);
+        paint.setColor(0xFFB07AE8);
         Path area = new Path(path);
         area.lineTo(x, height);
         area.lineTo(4, height);

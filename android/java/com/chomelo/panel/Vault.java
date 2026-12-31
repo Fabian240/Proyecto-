@@ -20,7 +20,11 @@ final class Vault implements Api.Store {
     private final SharedPreferences preferences;
 
     Vault(Context context) {
-        preferences = context.getSharedPreferences("vault", Context.MODE_PRIVATE);
+        this(context, "vault");
+    }
+
+    Vault(Context context, String name) {
+        preferences = context.getSharedPreferences(name, Context.MODE_PRIVATE);
     }
 
     private static SecretKey key() throws Exception {

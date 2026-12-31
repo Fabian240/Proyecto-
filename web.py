@@ -21,11 +21,12 @@ PORT = 8010
 SESSION_SECONDS = 12 * 3600
 MAX_BODY = 65536
 FILES = {"": ("index.html", "text/html"), "style.css": ("style.css", "text/css"),
-         **{f: (f, "text/javascript") for f in ("app.js", "home.js", "web.js")}}
+         **{f: (f, "text/javascript") for f in ("app.js", "home.js", "live.js", "vivo.js", "qr.js", "web.js", "words.js")},
+         **{f"fonts/{f}.woff2": (f"fonts/{f}.woff2", "font/woff2") for f in ("figtree",)}}
 # Lo delicado (llaves, nube, reinicio, copias, direcciones) solo se maneja desde la app.
 COMMANDS = {"status", "create", "renew", "suspend", "activate", "reset", "delete", "usage",
             "events", "limits", "panic", "calm"}
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
        "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 SECRET = secrets.token_bytes(32)
 sessions = {}  # huella del testigo -> (vence, huella de la contraseña con la que se entró)

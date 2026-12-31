@@ -72,6 +72,7 @@ public class AlertsJob extends JobService {
         } catch (Exception ignored) {
             // un fallo en casa no impide mirar los servidores
         }
+        Copies.daily(this);
         // Con el aviso inmediato encendido, los servidores ya los vigila WatchService.
         if (WatchService.instant(this) && WatchService.running) return;
         Api api = new Api(new Vault(this), new byte[0], "");
@@ -91,9 +92,12 @@ public class AlertsJob extends JobService {
     private void house() throws Exception {
         Phone phone = Phone.get(this);
         try {
+            // Con el seguimiento encendido, esto ya lo hace WatchService.
+            if (!WatchService.running || !WatchService.follow(this)) {
+                WatchService.look(this, phone);
+                WatchService.resume(this);
+            }
             if (phone.wifi()) {
-                phone.local.consoles();
-                phone.home.ping(Lan.ping(), Local.now());
                 long last = phone.home.scanned();
                 if (last > 0 && Local.now() - last > 3000) {
                     List<String> fresh = phone.local.scan(false);
@@ -105,7 +109,6 @@ public class AlertsJob extends JobService {
                     }
                 }
             }
-            for (Home.Notice notice : phone.home.notices(Local.now())) Notices.house(this, notice);
         } finally {
             Widgets.update(this);
         }

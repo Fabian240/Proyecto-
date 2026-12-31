@@ -27,9 +27,48 @@ Sin servidor (todo se guarda en el teléfono):
   ni tampoco su temperatura.
 - **Wifi e internet:** aparatos conectados, aviso de aparato nuevo, ping, velocidad y revisión
   de por qué está lento. El consumo de cada aparato solo lo sabe el router.
+- **Mi router** (MitraStar GPT-2841GX2X2): con la contraseña guardada una vez, lee cortes, fibra,
+  puertos y aparatos sin mostrar su página. Prueba la contraseña una sola vez, porque a los tres
+  fallos el router se bloquea. Los cambios (visitas, reinicio) los confirma siempre la persona.
+  No guarda la IP pública ni otras claves.
 - **Memoria:** rutina, avisos de lo raro, resumen semanal y logros. Son reglas, no inteligencia
   artificial, y se puede ver y borrar.
-- **Modo Gamer**, cuatro widgets, botón rápido y etiqueta NFC (`vigia://gamer`).
+- **Fondo de pantalla vivo:** un paisaje original que sigue la hora, el clima (Open-Meteo, solo recibe la
+  ciudad), la consola y los cortes. Es opcional.
+- **Acciones:** «Voy a jugar», «Ya terminé», «Me voy a dormir», reglas propias, voz, gestos, burbuja
+  flotante y despertador.
+- **Televisor** con Google TV o Android TV, por el protocolo de su control remoto. **Música** con
+  los botones del reproductor activo, sin pedir acceso a las notificaciones.
+- **Encender la PS4** abre PS Remote Play, la app oficial. Vigía no usa claves de Sony.
+- **Día a día:** dónde quedé, retos, cápsulas, pendientes, pagos, compras, ahorro y ofertas (abre la
+  PS Store; el precio se mira allí).
+
+Para **Spotify** se crea una app en su panel de desarrolladores con la dirección
+`http://127.0.0.1:8765/callback`. El ID de cliente se pega en Música o se pone al compilar con
+`SPOTIFY_ID`; el secreto no se usa. El permiso queda cifrado en el teléfono y dura seis meses.
+
+El **consumo en vivo** de cada puerto LAN sale de los bytes que cuenta el router. Depende de que su
+página los muestre: si no aparece una tabla con esos datos, Vigía lo dice y no inventa un número.
+
+**Versión 1.5:** cinco secciones (Inicio, Control, Internet, Juegos y Yo), con cada dato leído de verdad
+y, si deja de llegar, la hora de la última lectura. Vigía solo actúa cuando la persona lo toca o lo pide.
+El diseño está en `android/design/1.5.html` (datos de ejemplo). Cada color es una cosa: azul PS4, naranja TV,
+verde música, morado internet; el rojo marca fallas y siempre lleva texto.
+
+- **Carátulas** de juegos, canciones y apps del TV. Se piden a su fuente oficial desde el teléfono y no
+  se guardan en el repositorio; la persona puede escoger otra o poner su foto.
+- **En vivo** con la app abierta: el TV avisa al instante; consola cada 5 segundos, ping cada 2 y Spotify según su límite.
+- **Tu día:** qué pasaba en la casa a cada hora, con lo que Vigía alcanzó a anotar.
+- **Control:** flechas que siguen al dejarlas pulsadas (o panel para deslizar), volumen, dictado, apps más usadas, apagado con temporizador, botones de volumen del
+  teléfono, widget y botón de silencio en la notificación. Un buscador encuentra la entrada de la PS4.
+- **Fotos y videos al TV** por Google Cast: el teléfono entrega el archivo solo a ese TV, dentro del wifi.
+- **Internet:** arreglo del cable paso a paso, historial del cable, tiempo de una descarga, prueba de conexiones y
+  «¿Soy yo o es PlayStation?». Los avisos oficiales se leen si su página responde; si no, hay un botón para abrirla.
+- **Juegos:** capítulos, espacio del disco según lo anotado, álbum, y cada partida con las canciones que sonaron, para
+  guardarlas como playlist privada o compartirlas. Tu mes en carátulas.
+- **Spotify:** lo que sigue, buscar y pedir un artista. Guardar playlists pide conectar la cuenta otra vez.
+- **Preguntas** sobre los datos propios, como «¿Qué sonó ayer?». Son reglas, no inteligencia artificial.
+- **Tablero** al acostar el celular en Inicio.
 
 Con un servidor:
 
@@ -57,7 +96,7 @@ Usa la misma clave en cada versión: Android no deja actualizar una app firmada 
 
 | Archivo | Qué hace |
 |---|---|
-| `android/assets/` | Pantallas: `app.js` (perfil y servidores), `home.js` (Inicio y Casa), `web.js` (navegador) |
+| `android/assets/` | Pantallas: `app.js` (perfil y servidores), `vivo.js` (pantallas principales), `home.js` y `live.js` (casa, listas y juegos), `web.js` (navegador) |
 | `android/java/…/Home.java` | Memoria de la casa |
 | `panel.py` | Órdenes que la app envía al servidor |
 | `monitor.py` | Consumo y alertas |

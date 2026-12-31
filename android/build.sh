@@ -1,7 +1,7 @@
 #!/bin/bash
 # Compila la app: build.sh CARPETA_SDK CLAVE.jks SALIDA.apk
 # Necesita un SDK con platforms/android-34 y build-tools/35.0.0, un JDK 17+ y la
-# contraseña de la clave en KEYSTORE_PASSWORD.
+# contraseña de la clave en KEYSTORE_PASSWORD. SPOTIFY_ID es opcional: si falta, se pega en la app.
 set -euo pipefail
 [ $# = 3 ] || { sed -n 2,4p "$0"; exit 1; }
 : "${KEYSTORE_PASSWORD:?falta KEYSTORE_PASSWORD}"
@@ -20,8 +20,9 @@ for repo in https://repo1.maven.org https://maven-central.storage-download.googl
 done
 echo "$JSCH_SHA256  build/jsch.jar" | sha256sum -c --quiet
 
-cp assets/* build/assets/
+cp -r assets/* build/assets/
 ./bundle.sh build/assets
+printf %s "${SPOTIFY_ID:-}" > build/assets/spotify.txt
 
 "$TOOLS/aapt2" compile --dir res -o build/res.zip
 "$TOOLS/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A build/assets \
